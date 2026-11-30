@@ -5,8 +5,9 @@ export type Status = "ACTIVE" | "SUSPENDED";
 export type PaymentStatus = "PENDING" | "PAID" | "CANCELLED";
 
 /** Forma de cobro de un plan y de un cobro (valor del enum del API). */
-export type BillingType = "RECURRING" | "ONE_TIME";
-export type PaymentKind = BillingType;
+export type BillingType = "RECURRING" | "ONE_TIME" | "COMMISSION";
+/** Los cobros de un plan por comisión también son mensuales (RECURRING, con periodo). */
+export type PaymentKind = "RECURRING" | "ONE_TIME";
 
 /** Clave del producto que consume la app de taquería; viaja dentro del QR. */
 export const QR_PRODUCT = "TAQUERIA";
@@ -107,9 +108,13 @@ export interface Plan {
   productId: string;
   productName: string | null;
   name: string;
-  /** Precio mensual si `billingType` es RECURRING; precio único si es ONE_TIME. */
+  /** Precio mensual (RECURRING), precio único (ONE_TIME) o mínimo mensual (COMMISSION). */
   price: string;
   billingType: BillingType;
+  /** Sólo COMMISSION: porcentaje de lo vendido. */
+  commissionPercent?: number | null;
+  /** Sólo COMMISSION: tope mensual; null = sin tope. */
+  maxAmount?: string | null;
   /** Teléfonos de cocina que incluye; null = ilimitados. */
   maxKitchens: number | null;
   /** Meseras a la vez; null = ilimitadas. */
@@ -328,6 +333,8 @@ export interface PlanBody {
   price: number;
   maxKitchens?: number | null;
   maxWaiters?: number | null;
+  commissionPercent?: number | null;
+  maxAmount?: number | null;
 }
 
 export interface PlanPatch {
@@ -337,6 +344,8 @@ export interface PlanPatch {
   active?: boolean;
   maxKitchens?: number | null;
   maxWaiters?: number | null;
+  commissionPercent?: number | null;
+  maxAmount?: number | null;
 }
 
 export interface PaymentPatch {

@@ -1,7 +1,8 @@
 import type { PaymentKind, Plan, Prisma } from "@prisma/client";
 import { db } from "../db";
 import { HttpError } from "../errors";
-import { dateOnly, fromDateOnly, nextPeriod, recurringDueDate } from "./recurrence";
+import { commissionConcept, commissionFor } from "./commission";
+import { dateOnly, fromDateOnly, nextPeriod, periodOf, periodPlusMonths, recurringDueDate } from "./recurrence";
 
 /** Lo que puede mandar la consola al generar un cobro; todo es opcional. */
 export interface ChargeInput {
@@ -62,14 +63,65 @@ const recurringCharge = async (clientId: string, plan: Plan, input: ChargeInput,
   };
 };
 
+/** Ventas (no canceladas) cuyo cierre cae en el periodo `YYYY-MM`, en la hora local del negocio. */
+export const salesCentsInPeriod = async (clientId: string, period: string): Promise<number> => {
+  const start = fromDateOnly(`${period}-01`);
+  const end = fromDateOnly(`${periodPlusMonths(period, 1)}-01`);
+  // Margen de un día a cada lado: la hora local puede estar hasta ±14 h de UTC.
+  const rows = await db.sale.findMany({
+    where: { clientId, cancelled: false, closedAt: { gte: new Date(start.getTime() - 86_400_000), lt: new Date(end.getTime() + 86_400_000) } },
+    select: { closedAt: true, utcOffsetMin: true, totalCents: true },
+  });
+  return rows
+    .filter((r) => r.closedAt && periodOf(new Date(r.closedAt.getTime() + r.utcOffsetMin * 60_000)) === period)
+    .reduce((sum, r) => sum + r.totalCents, 0);
+};
+
+/**
+ * Plan `COMMISSION`: el mes siguiente al último cobrado (o el mes de alta del cliente), sólo si
+ * ya terminó. El monto sale de las ventas que reportó la app en ese mes (ver `commissionFor`).
+ */
+const commissionCharge = async (client: { id: string; createdAt: Date }, plan: Plan, input: ChargeInput, now: Date): Promise<ChargeData> => {
+  const pending = await db.payment.findFirst({ where: { clientId: client.id, status: "PENDING" }, select: { id: true } });
+  if (pending) throw new HttpError(409, "CHARGE_PENDING", "Ya hay un cobro pendiente para este cliente");
+  const last = await db.payment.findFirst({
+    where: { clientId: client.id, kind: "RECURRING", period: { not: null } },
+    orderBy: { period: "desc" },
+    select: { period: true },
+  });
+  const period = last?.period ? periodPlusMonths(last.period, 1) : periodOf(client.createdAt);
+  if (period >= periodOf(now)) {
+    throw new HttpError(409, "PERIOD_OPEN", `La comisión de ${period} se cobra cuando termine el mes`);
+  }
+  const terms = {
+    percent: Number(plan.commissionPercent ?? 0),
+    floorCents: Math.round(Number(plan.price) * 100),
+    capCents: plan.maxAmount === null ? null : Math.round(Number(plan.maxAmount) * 100),
+  };
+  const fullMonth = periodOf(client.createdAt) !== period || client.createdAt.getUTCDate() === 1;
+  const result = commissionFor(terms, await salesCentsInPeriod(client.id, period), fullMonth);
+  return {
+    kind: "RECURRING",
+    period,
+    amount: input.amount ?? result.amountCents / 100,
+    dueDate: input.dueDate ? fromDateOnly(input.dueDate) : today(now),
+    concept: input.concept ?? commissionConcept(terms, result),
+  };
+};
+
 /** Siguiente cobro según el plan del cliente (contrato §5.5). Lanza 409 si no aplica. */
 export const nextChargeFor = async (
-  client: { id: string; plan: Plan | null },
+  client: { id: string; createdAt: Date; plan: Plan | null },
   input: ChargeInput,
   now: Date
 ): Promise<ChargeData> => {
   if (!client.plan) throw new HttpError(409, "PLAN_REQUIRED", "El cliente no tiene plan; asigna uno para generar cobros");
-  return client.plan.billingType === "ONE_TIME"
-    ? oneTimeCharge(client.id, client.plan, input, now)
-    : recurringCharge(client.id, client.plan, input, now);
+  switch (client.plan.billingType) {
+    case "ONE_TIME":
+      return oneTimeCharge(client.id, client.plan, input, now);
+    case "COMMISSION":
+      return commissionCharge(client, client.plan, input, now);
+    default:
+      return recurringCharge(client.id, client.plan, input, now);
+  }
 };

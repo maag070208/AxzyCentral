@@ -14,6 +14,8 @@ export const StatusBadge = ({ status }: { status: Status }) =>
 export const BillingTypeBadge = ({ type }: { type: BillingType }) =>
   type === "ONE_TIME" ? (
     <ITBadget color="purple" label="Pago único" size="sm" variant="outlined" />
+  ) : type === "COMMISSION" ? (
+    <ITBadget color="warning" label="Comisión" size="sm" variant="outlined" />
   ) : (
     <ITBadget color="info" label="Recurrente" size="sm" variant="outlined" />
   );

@@ -16,7 +16,33 @@ import { useNotify } from "../toast";
 import { BillingTypeBadge, CountUp, errorOf } from "../shared";
 import { Card, Empty, Page, StatCard, TableWrap, Td, Th } from "../ui";
 
-const EMPTY = { productId: "", name: "", price: "", billingType: "RECURRING" as BillingType, maxKitchens: "1", maxWaiters: "2" };
+const EMPTY = { productId: "", name: "", price: "", billingType: "RECURRING" as BillingType, maxKitchens: "1", maxWaiters: "2", percent: "", maxAmount: "" };
+
+const priceLabel = (t: BillingType) => (t === "RECURRING" ? "Precio mensual (MXN)" : t === "ONE_TIME" ? "Precio único (MXN)" : "Mínimo mensual (MXN)");
+const BILLING_OPTIONS = [
+  { value: "RECURRING", label: "Mensual" },
+  { value: "ONE_TIME", label: "Pago único" },
+  { value: "COMMISSION", label: "Comisión" },
+];
+
+/** Comisión: porcentaje obligatorio; el tope es opcional pero no menor que el mínimo. */
+const commissionInvalid = (f: { billingType: BillingType; price: string; percent: string; maxAmount: string }) =>
+  f.billingType === "COMMISSION" &&
+  (!(Number(f.percent) > 0 && Number(f.percent) <= 50) || (f.maxAmount.trim() !== "" && Number(f.maxAmount) < Number(f.price)));
+const commissionFields = (f: { billingType: BillingType; percent: string; maxAmount: string }) =>
+  f.billingType === "COMMISSION"
+    ? { commissionPercent: Number(f.percent), maxAmount: f.maxAmount.trim() === "" ? null : Number(f.maxAmount) }
+    : { commissionPercent: null, maxAmount: null };
+
+/** Porcentaje y tope de un plan por comisión. */
+function CommissionFields({ percent, maxAmount, onChange }: { percent: string; maxAmount: string; onChange: (p: string, m: string) => void }) {
+  return (
+    <>
+      <ITInput name="percent" type="number" label="Comisión (% de lo vendido)" value={percent} onChange={(e) => onChange(e.target.value, maxAmount)} placeholder="3" required />
+      <ITInput name="maxAmount" type="number" label="Tope mensual (MXN, vacío = sin tope)" value={maxAmount} onChange={(e) => onChange(percent, e.target.value)} placeholder="1500" />
+    </>
+  );
+}
 
 /** Vacío = ilimitado. */
 const limitOf = (v: string) => (v.trim() === "" ? null : Math.max(1, Math.floor(Number(v))));
@@ -62,7 +88,7 @@ export default function Plans() {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Plan | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", price: "", billingType: "RECURRING" as BillingType, maxKitchens: "", maxWaiters: "" });
+  const [editForm, setEditForm] = useState({ name: "", price: "", billingType: "RECURRING" as BillingType, maxKitchens: "", maxWaiters: "", percent: "", maxAmount: "" });
   const [editBusy, setEditBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -107,6 +133,7 @@ export default function Plans() {
       price: Number(form.price),
       maxKitchens: limitOf(form.maxKitchens),
       maxWaiters: limitOf(form.maxWaiters),
+      ...commissionFields(form),
     };
     if (await run(() => api("POST", "/plans", body), "Plan agregado")) {
       setCreating(false);
@@ -123,6 +150,8 @@ export default function Plans() {
       billingType: plan.billingType,
       maxKitchens: plan.maxKitchens == null ? "" : String(plan.maxKitchens),
       maxWaiters: plan.maxWaiters == null ? "" : String(plan.maxWaiters),
+      percent: plan.commissionPercent == null ? "" : String(plan.commissionPercent),
+      maxAmount: plan.maxAmount == null ? "" : String(Number(plan.maxAmount)),
     });
   };
 
@@ -136,6 +165,7 @@ export default function Plans() {
       billingType: editForm.billingType,
       maxKitchens: limitOf(editForm.maxKitchens),
       maxWaiters: limitOf(editForm.maxWaiters),
+      ...commissionFields(editForm),
     };
     const ok = await run(() => api("PATCH", `/plans/${editing.id}`, patch), "Plan actualizado");
     setEditBusy(false);
@@ -162,7 +192,7 @@ export default function Plans() {
   );
 
   const filteredProduct = products.find((p) => p.id === productFilter);
-  const createPriceLabel = form.billingType === "RECURRING" ? "Precio mensual (MXN)" : "Precio único (MXN)";
+  const createPriceLabel = priceLabel(form.billingType);
 
   return (
     <Page
@@ -244,7 +274,14 @@ export default function Plans() {
                   </Td>
                   <Td className="text-right">
                     <span className="text-[15px] font-bold tabular-nums text-slate-900 dark:text-white">{money(p.price)}</span>
-                    <span className="ml-1 text-xs text-slate-400">{p.billingType === "RECURRING" ? "/mes" : "único"}</span>
+                    <span className="ml-1 text-xs text-slate-400">
+                      {p.billingType === "RECURRING" ? "/mes" : p.billingType === "ONE_TIME" ? "único" : "mín/mes"}
+                    </span>
+                    {p.billingType === "COMMISSION" && (
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">
+                        {p.commissionPercent} % de ventas{p.maxAmount ? ` · tope ${money(p.maxAmount)}` : ""}
+                      </span>
+                    )}
                   </Td>
                   <Td className="text-slate-600 dark:text-slate-300">{planLimits(p)}</Td>
                   <Td className="text-right tabular-nums">{p.clients ?? 0}</Td>
@@ -299,10 +336,7 @@ export default function Plans() {
           <div className="sm:col-span-2">
             <p className="axc-eyebrow mb-2 text-slate-500 dark:text-slate-400">Tipo de cobro</p>
             <ITSegmentedControl
-              options={[
-                { value: "RECURRING", label: "Recurrente (mensual)" },
-                { value: "ONE_TIME", label: "Pago único" },
-              ]}
+              options={BILLING_OPTIONS}
               value={form.billingType}
               onChange={(value) => setForm({ ...form, billingType: value as BillingType })}
             />
@@ -319,9 +353,14 @@ export default function Plans() {
             <ITText muted className="text-xs">
               {form.billingType === "RECURRING"
                 ? "La Central puede generar el siguiente cobro cada mes."
-                : "Se cobra una sola vez: instalación o cargo inicial."}
+                : form.billingType === "ONE_TIME"
+                  ? "Se cobra una sola vez: instalación o cargo inicial."
+                  : "Al cerrar el mes: el % de lo que reportó la app, nunca menos del mínimo ni más del tope."}
             </ITText>
           </div>
+          {form.billingType === "COMMISSION" && (
+            <CommissionFields percent={form.percent} maxAmount={form.maxAmount} onChange={(pc, m) => setForm({ ...form, percent: pc, maxAmount: m })} />
+          )}
           <LimitFields kitchens={form.maxKitchens} waiters={form.maxWaiters} onChange={(k, w) => setForm({ ...form, maxKitchens: k, maxWaiters: w })} />
           {productPlans.length > 0 && (
             <div className="sm:col-span-2">
@@ -334,7 +373,7 @@ export default function Plans() {
             <ITButton type="button" variant="outlined" color="gray" onClick={() => setCreating(false)}>
               Cancelar
             </ITButton>
-            <ITButton type="submit" disabled={busy || !form.productId || form.name.trim().length < 2 || form.price === "" || limitInvalid(form.maxKitchens) || limitInvalid(form.maxWaiters)}>
+            <ITButton type="submit" disabled={busy || !form.productId || form.name.trim().length < 2 || form.price === "" || limitInvalid(form.maxKitchens) || limitInvalid(form.maxWaiters) || commissionInvalid(form)}>
               {busy ? "Guardando…" : "Crear plan"}
             </ITButton>
           </div>
@@ -348,10 +387,7 @@ export default function Plans() {
           <div>
             <p className="axc-eyebrow mb-2 text-slate-500 dark:text-slate-400">Tipo de cobro</p>
             <ITSegmentedControl
-              options={[
-                { value: "RECURRING", label: "Recurrente" },
-                { value: "ONE_TIME", label: "Pago único" },
-              ]}
+              options={BILLING_OPTIONS}
               value={editForm.billingType}
               onChange={(value) => setEditForm({ ...editForm, billingType: value as BillingType })}
             />
@@ -359,11 +395,16 @@ export default function Plans() {
           <ITInput
             name="editPrice"
             type="number"
-            label={editForm.billingType === "RECURRING" ? "Precio mensual (MXN)" : "Precio único (MXN)"}
+            label={priceLabel(editForm.billingType)}
             value={editForm.price}
             onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
             required
           />
+          {editForm.billingType === "COMMISSION" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <CommissionFields percent={editForm.percent} maxAmount={editForm.maxAmount} onChange={(pc, m) => setEditForm({ ...editForm, percent: pc, maxAmount: m })} />
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <LimitFields
               kitchens={editForm.maxKitchens}
@@ -376,7 +417,7 @@ export default function Plans() {
             <ITButton type="button" variant="outlined" color="gray" onClick={() => setEditing(null)}>
               Cancelar
             </ITButton>
-            <ITButton type="submit" disabled={editBusy || editForm.name.trim().length < 2 || editForm.price === "" || limitInvalid(editForm.maxKitchens) || limitInvalid(editForm.maxWaiters)}>
+            <ITButton type="submit" disabled={editBusy || editForm.name.trim().length < 2 || editForm.price === "" || limitInvalid(editForm.maxKitchens) || limitInvalid(editForm.maxWaiters) || commissionInvalid(editForm)}>
               {editBusy ? "Guardando…" : "Guardar cambios"}
             </ITButton>
           </div>

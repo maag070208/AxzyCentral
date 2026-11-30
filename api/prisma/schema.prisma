@@ -89,6 +89,8 @@ model Icon {
 enum BillingType {
   RECURRING
   ONE_TIME
+  /// Porcentaje de lo vendido en el mes, con mínimo (`price`) y tope (`maxAmount`).
+  COMMISSION
 }
 
 model Plan {
@@ -96,9 +98,14 @@ model Plan {
   productId   String
   product     Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
   name        String
-  /// Precio mensual si `billingType` es RECURRING; precio único si es ONE_TIME.
+  /// Precio mensual si `billingType` es RECURRING; precio único si es ONE_TIME;
+  /// mínimo mensual si es COMMISSION.
   price       Decimal     @db.Decimal(10, 2)
   billingType BillingType @default(RECURRING)
+  /// Sólo COMMISSION: porcentaje de lo vendido (3 = 3 %).
+  commissionPercent Decimal? @db.Decimal(5, 2)
+  /// Sólo COMMISSION: tope mensual; null = sin tope.
+  maxAmount   Decimal?    @db.Decimal(10, 2)
   /// Teléfonos de cocina (dispositivos con código) que incluye; null = ilimitados.
   maxKitchens Int?
   /// Meseras conectadas a la vez a la cocina; null = ilimitadas. Lo hace cumplir la cocina.
