@@ -293,6 +293,9 @@ model Sale {
   totalCents    Int
   cashCents     Int
   transferCents Int
+  /// Comisión que la app ya cobró sobre esta venta (AXZY Barber: Mercado Pago en el pago en
+  /// línea). Se resta del cobro del mes en los planes por comisión.
+  commissionPaidCents Int @default(0)
   persons       Int
   /// Promedio de segundos entre que la orden llega a cocina y se entrega.
   prepSeconds   Int?

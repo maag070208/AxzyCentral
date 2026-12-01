@@ -19,6 +19,10 @@ export interface ChargeData {
   amount: Prisma.Decimal | number;
   dueDate: Date;
   concept: string | null;
+  /** Sólo cuando ya está cubierto (comisión cobrada completa en línea): se registra pagado. */
+  status?: "PAID";
+  paidAt?: Date;
+  method?: string;
 }
 
 /** Día de calendario de hoy en UTC, para los cobros que vencen hoy. */
@@ -63,19 +67,27 @@ const recurringCharge = async (clientId: string, plan: Plan, input: ChargeInput,
   };
 };
 
-/** Ventas (no canceladas) cuyo cierre cae en el periodo `YYYY-MM`, en la hora local del negocio. */
-export const salesCentsInPeriod = async (clientId: string, period: string): Promise<number> => {
+/**
+ * Ventas (no canceladas) cuyo cierre cae en el periodo `YYYY-MM`, en la hora local del negocio, y
+ * la comisión que la app ya cobró sobre ellas.
+ */
+export const salesInPeriod = async (clientId: string, period: string): Promise<{ salesCents: number; paidCents: number }> => {
   const start = fromDateOnly(`${period}-01`);
   const end = fromDateOnly(`${periodPlusMonths(period, 1)}-01`);
   // Margen de un día a cada lado: la hora local puede estar hasta ±14 h de UTC.
   const rows = await db.sale.findMany({
     where: { clientId, cancelled: false, closedAt: { gte: new Date(start.getTime() - 86_400_000), lt: new Date(end.getTime() + 86_400_000) } },
-    select: { closedAt: true, utcOffsetMin: true, totalCents: true },
+    select: { closedAt: true, utcOffsetMin: true, totalCents: true, commissionPaidCents: true },
   });
-  return rows
-    .filter((r) => r.closedAt && periodOf(new Date(r.closedAt.getTime() + r.utcOffsetMin * 60_000)) === period)
-    .reduce((sum, r) => sum + r.totalCents, 0);
+  const inPeriod = rows.filter((r) => r.closedAt && periodOf(new Date(r.closedAt.getTime() + r.utcOffsetMin * 60_000)) === period);
+  return {
+    salesCents: inPeriod.reduce((sum, r) => sum + r.totalCents, 0),
+    paidCents: inPeriod.reduce((sum, r) => sum + r.commissionPaidCents, 0),
+  };
 };
+
+/** Total vendido en el periodo (ver `salesInPeriod`). */
+export const salesCentsInPeriod = async (clientId: string, period: string): Promise<number> => (await salesInPeriod(clientId, period)).salesCents;
 
 /**
  * Plan `COMMISSION`: el mes siguiente al último cobrado (o el mes de alta del cliente), sólo si
@@ -99,13 +111,17 @@ const commissionCharge = async (client: { id: string; createdAt: Date }, plan: P
     capCents: plan.maxAmount === null ? null : Math.round(Number(plan.maxAmount) * 100),
   };
   const fullMonth = periodOf(client.createdAt) !== period || client.createdAt.getUTCDate() === 1;
-  const result = commissionFor(terms, await salesCentsInPeriod(client.id, period), fullMonth);
+  const sales = await salesInPeriod(client.id, period);
+  const result = commissionFor(terms, sales.salesCents, fullMonth, sales.paidCents);
+  // Si los pagos en línea ya cubrieron la comisión, el mes queda registrado como pagado ($0).
+  const covered = input.amount === undefined && result.dueCents === 0 && result.paidCents > 0;
   return {
     kind: "RECURRING",
     period,
-    amount: input.amount ?? result.amountCents / 100,
+    amount: input.amount ?? result.dueCents / 100,
     dueDate: input.dueDate ? fromDateOnly(input.dueDate) : today(now),
     concept: input.concept ?? commissionConcept(terms, result),
+    ...(covered ? { status: "PAID" as const, paidAt: now, method: "Comisión en pagos en línea" } : {}),
   };
 };
 

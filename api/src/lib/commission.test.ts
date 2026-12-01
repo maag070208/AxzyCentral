@@ -33,3 +33,22 @@ test("sin tope ni mínimo es sólo el porcentaje; ventas negativas cuentan como 
   assert.equal(commissionFor({ percent: 5, floorCents: 0, capCents: null }, 10_000_000, true).amountCents, 500_000);
   assert.equal(commissionFor(barber, -5_000, false).amountCents, 0);
 });
+
+test("resta lo que ya se cobró en línea y nunca queda negativo", () => {
+  const r = commissionFor(barber, 1_950_000, true, 20_000); // $585 menos $200 ya cobrados
+  assert.equal(r.amountCents, 58_500);
+  assert.equal(r.dueCents, 38_500);
+  assert.match(commissionConcept(barber, r), /menos \$200 ya cobrado en pagos en línea/);
+  assert.equal(commissionFor(barber, 1_000_000, true, 40_000).dueCents, 0); // $300 ya cubiertos
+});
+
+test("con el tope, lo ya cobrado cuenta contra el tope", () => {
+  const r = commissionFor(barber, 9_000_000, true, 150_000); // tope $1,500 ya cobrado en línea
+  assert.equal(r.amountCents, 150_000);
+  assert.equal(r.dueCents, 0);
+});
+
+test("el mínimo se completa con lo ya cobrado", () => {
+  const r = commissionFor(barber, 200_000, true, 6_000); // 3 % de $2,000 = $60 → mínimo $150; ya $60
+  assert.equal(r.dueCents, 9_000);
+});
