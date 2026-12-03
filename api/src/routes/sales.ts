@@ -36,6 +36,8 @@ const Ticket = z.object({
   transferCents: Cents,
   /** Comisión ya cobrada sobre la venta (opcional; AXZY Barber). */
   commissionPaidCents: z.number().int().min(0).max(100_000_000).default(0),
+  /** Parte del total que cuenta para la comisión (opcional; sin ella cuenta todo el total). */
+  commissionBaseCents: z.number().int().min(0).max(100_000_000).nullish(),
   persons: z.number().int().min(0).max(500),
   prepSeconds: z.number().int().min(0).max(7 * 86_400).nullish(),
   lines: z
@@ -79,6 +81,7 @@ salesRouter.post(
           cashCents: t.cashCents,
           transferCents: t.transferCents,
           commissionPaidCents: t.commissionPaidCents,
+          commissionBaseCents: t.commissionBaseCents ?? null,
           persons: t.persons,
           prepSeconds: t.prepSeconds ?? null,
           appVersion: appVersion ?? null,

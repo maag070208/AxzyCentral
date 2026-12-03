@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import bcrypt from "bcryptjs";
 import { createApp } from "../src/app";
 import { db } from "../src/db";
+import { salesInPeriod } from "../src/lib/charges";
 
 let server: Server;
 let base = "";
@@ -138,4 +139,19 @@ test("GET /clients/:id/sales/metrics: en hora local y sin canceladas", async () 
 
   const nextDay = await call("GET", `/clients/${clientId}/sales/metrics?from=2026-11-21&to=2026-11-21`);
   assert.equal(nextDay.body.tickets, 0);
+});
+
+test("Comisión: sólo cuenta la base que manda la app (sin ella, todo el total)", async () => {
+  const res = await call("POST", "/sales", {
+    auth: code,
+    body: {
+      tickets: [
+        ticket("oct-efectivo", "2026-10-10T18:00:00Z", { commissionBaseCents: 0 }),
+        ticket("oct-en-linea", "2026-10-11T18:00:00Z", { totalCents: 20_000, cashCents: 0, transferCents: 20_000, commissionBaseCents: 20_000, commissionPaidCents: 600 }),
+        ticket("oct-app-vieja", "2026-10-12T18:00:00Z"),
+      ],
+    },
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await salesInPeriod(clientId, "2026-10"), { salesCents: 34_000, paidCents: 600 });
 });

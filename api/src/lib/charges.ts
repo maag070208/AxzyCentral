@@ -68,8 +68,9 @@ const recurringCharge = async (clientId: string, plan: Plan, input: ChargeInput,
 };
 
 /**
- * Ventas (no canceladas) cuyo cierre cae en el periodo `YYYY-MM`, en la hora local del negocio, y
- * la comisión que la app ya cobró sobre ellas.
+ * Ventas (no canceladas) cuyo cierre cae en el periodo `YYYY-MM`, en la hora local del negocio:
+ * lo que cuenta para la comisión (`commissionBaseCents`, o el total si la app no lo manda) y la
+ * comisión que la app ya cobró sobre ellas.
  */
 export const salesInPeriod = async (clientId: string, period: string): Promise<{ salesCents: number; paidCents: number }> => {
   const start = fromDateOnly(`${period}-01`);
@@ -77,11 +78,11 @@ export const salesInPeriod = async (clientId: string, period: string): Promise<{
   // Margen de un día a cada lado: la hora local puede estar hasta ±14 h de UTC.
   const rows = await db.sale.findMany({
     where: { clientId, cancelled: false, closedAt: { gte: new Date(start.getTime() - 86_400_000), lt: new Date(end.getTime() + 86_400_000) } },
-    select: { closedAt: true, utcOffsetMin: true, totalCents: true, commissionPaidCents: true },
+    select: { closedAt: true, utcOffsetMin: true, totalCents: true, commissionBaseCents: true, commissionPaidCents: true },
   });
   const inPeriod = rows.filter((r) => r.closedAt && periodOf(new Date(r.closedAt.getTime() + r.utcOffsetMin * 60_000)) === period);
   return {
-    salesCents: inPeriod.reduce((sum, r) => sum + r.totalCents, 0),
+    salesCents: inPeriod.reduce((sum, r) => sum + (r.commissionBaseCents ?? r.totalCents), 0),
     paidCents: inPeriod.reduce((sum, r) => sum + r.commissionPaidCents, 0),
   };
 };
