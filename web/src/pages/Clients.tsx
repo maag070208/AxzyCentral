@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ITAlert, ITButton, ITConfirmDialog, ITDialog, ITInput, ITSelect, ITSegmentedControl } from "@axzydev/axzy_ui_system";
-import {
-  LuAlarmClock,
-  LuArrowUpRight,
-  LuBan,
-  LuCircleCheck,
-  LuPlus,
-  LuSearch,
-  LuUserCheck,
-  LuUsers,
-  LuUserX,
-  LuWallet,
-} from "react-icons/lu";
+import { ITAlert, ITButton, ITConfirmDialog, ITDialog, ITDropdownMenu, ITInput, ITSelect, ITSegmentedControl } from "@axzydev/axzy_ui_system";
+import { LuArrowUpRight, LuBan, LuCircleCheck, LuPlus, LuSearch, LuWallet } from "react-icons/lu";
 import {
   agoText,
   api,
@@ -26,8 +15,8 @@ import {
 } from "../api";
 import QuickPayDialog from "../components/QuickPayDialog";
 import { useNotify } from "../toast";
-import { BillingTypeBadge, CountUp, StatusBadge, errorOf } from "../shared";
-import { Card, Empty, IconAction, Initials, Page, StatCard, TableWrap, Td, Th } from "../ui";
+import { BillingTypeBadge, CountUp, StatusBadge, TrialBadge, errorOf } from "../shared";
+import { Card, Empty, Initials, Page, StatCard, TableWrap, Td, Th } from "../ui";
 
 const EMPTY = { productId: "", name: "", contactName: "", phone: "", email: "", planId: "" };
 
@@ -53,7 +42,7 @@ function CobrarAction({ label, onClick }: { label: string; onClick: () => void }
 function MiniField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-400 dark:text-slate-500">{label}</p>
       <div className="mt-0.5 text-[12.5px] text-slate-700 dark:text-slate-200">{children}</div>
     </div>
   );
@@ -94,7 +83,7 @@ export default function Clients() {
   const activeProducts = products.filter((p) => p.active);
   const productPlans = plans.filter((p) => p.active && p.productId === form.productId);
   const defaultProduct =
-    productFilter || activeProducts.find((p) => p.key === "TAQUERIA")?.id || activeProducts[0]?.id || "";
+    productFilter || (activeProducts.length === 1 ? activeProducts[0].id : "");
 
   useEffect(() => {
     if (creating && !form.productId && defaultProduct) setForm((f) => ({ ...f, productId: defaultProduct }));
@@ -187,7 +176,7 @@ export default function Clients() {
     c.nextDueDate ? (
       <span className={c.overdue ? "font-semibold text-rose-700 dark:text-rose-400" : "text-slate-700 dark:text-slate-200"}>
         {dateText(c.nextDueDate)}
-        {c.overdue && <span className="mt-0.5 block text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">Vencido</span>}
+        
       </span>
     ) : (
       <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
@@ -209,9 +198,7 @@ export default function Clients() {
 
   return (
     <Page
-      eyebrow="Cartera"
       title="Clientes"
-      description="Toda la cartera en una tabla: filtra por producto o estado, cobra sin salir de la fila y entra al detalle para licencias y QR."
       actions={
         <ITButton icon={<LuPlus size={14} />} onClick={openCreate} disabled={activeProducts.length === 0}>
           Nuevo cliente
@@ -237,67 +224,43 @@ export default function Clients() {
             }
           />
         ) : (
-          <div className="flex flex-col gap-4 lg:gap-5">
-            <div className="axc-stagger grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="flex flex-col gap-4 ">
+            <div className="axc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard
                 label="Todos"
                 value={<CountUp value={counts.total} />}
-                hint="clientes en cartera"
-                icon={<LuUsers size={16} />}
-                tone="navy"
+                
+                
                 active={statusFilter === ""}
                 onClick={() => setStatusFilter("")}
               />
               <StatCard
                 label="Activos"
                 value={<CountUp value={counts.active} />}
-                hint="apps habilitadas"
-                icon={<LuUserCheck size={16} />}
-                tone="green"
+                
+                
                 active={statusFilter === "ACTIVE"}
                 onClick={() => setStatusFilter(statusFilter === "ACTIVE" ? "" : "ACTIVE")}
               />
               <StatCard
                 label="Suspendidos"
                 value={<CountUp value={counts.suspended} />}
-                hint="apps bloqueadas"
-                icon={<LuUserX size={16} />}
-                tone="red"
+                
+                
                 active={statusFilter === "SUSPENDED"}
                 onClick={() => setStatusFilter(statusFilter === "SUSPENDED" ? "" : "SUSPENDED")}
               />
               <StatCard
                 label="Vencidos"
                 value={<CountUp value={counts.overdue} />}
-                hint="con pago pendiente vencido"
-                icon={<LuAlarmClock size={16} />}
-                tone="amber"
+                alert={counts.overdue > 0}
+                
                 active={statusFilter === "OVERDUE"}
                 onClick={() => setStatusFilter(statusFilter === "OVERDUE" ? "" : "OVERDUE")}
               />
             </div>
 
-            <Card
-              title="Cartera de clientes"
-              subtitle={
-                filtered.length === (rows ?? []).length
-                  ? `${filtered.length} cliente${filtered.length === 1 ? "" : "s"}`
-                  : `${filtered.length} de ${rows.length} cliente${rows.length === 1 ? "" : "s"}`
-              }
-              actions={
-                filtersActive && (
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="text-xs font-medium text-slate-500 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  >
-                    Limpiar filtros
-                  </button>
-                )
-              }
-              bodyClassName="p-0"
-              className="axc-rise"
-            >
+            <Card bodyClassName="p-0">
               <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800 xl:flex-row xl:items-center xl:justify-between xl:px-5">
                 <div className="min-w-0 overflow-x-auto pb-1 xl:pb-0">
                   <ITSegmentedControl
@@ -322,12 +285,11 @@ export default function Clients() {
                       iconLeft={<LuSearch size={14} />}
                     />
                   </div>
-                  <span
-                    className="hidden shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.08em] text-slate-500 sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
-                    title="Clientes visibles / total"
-                  >
-                    {filtered.length} / {rows.length}
-                  </span>
+                  {filtersActive && (
+                    <button type="button" onClick={clearFilters} className="shrink-0 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+                      Limpiar
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -349,12 +311,11 @@ export default function Clients() {
                       <thead className="bg-slate-50/80 dark:bg-slate-800/40">
                         <tr className="border-b border-slate-100 dark:border-slate-800">
                           <Th className="pl-4 sm:pl-5">Cliente</Th>
-                          <Th>Producto</Th>
                           <Th>Plan</Th>
                           <Th>Próximo pago</Th>
                           <Th>Licencias</Th>
                           <Th>Estado</Th>
-                          <Th className="pr-4 text-right sm:pr-5">Acciones</Th>
+                          <Th className="pr-4 sm:pr-5" />
                         </tr>
                       </thead>
                       <tbody>
@@ -370,17 +331,14 @@ export default function Clients() {
                                 <div className="min-w-0">
                                   <p className="truncate text-[14px] font-semibold text-slate-900 dark:text-white">{c.name}</p>
                                   <p className="truncate text-[11.5px] text-slate-500 dark:text-slate-400">
-                                    {c.contactName || c.phone || c.email || "Sin contacto"}
+                                    {[c.product.name, c.contactName || c.phone || c.email].filter(Boolean).join(" · ")}
                                   </p>
                                 </div>
                               </div>
                             </Td>
                             <Td>
-                              <span className="font-medium text-slate-800 dark:text-slate-100">{c.product.name}</span>
-                            </Td>
-                            <Td>
                               {c.plan ? (
-                                <div className="flex flex-col gap-1">
+                                <div className="flex flex-col gap-0.5 whitespace-nowrap">
                                   <span className="font-medium text-slate-800 dark:text-slate-100">{c.plan.name}</span>
                                   <span className="flex flex-wrap items-center gap-1.5">
                                     <BillingTypeBadge type={c.plan.billingType} />
@@ -391,25 +349,31 @@ export default function Clients() {
                                 <span className="text-slate-400 dark:text-slate-500">Sin plan</span>
                               )}
                             </Td>
-                            <Td>{nextPayment(c)}</Td>
-                            <Td>{licenses(c)}</Td>
+                            <Td className="whitespace-nowrap">{nextPayment(c)}</Td>
+                            <Td className="whitespace-nowrap">{licenses(c)}</Td>
                             <Td>
-                              <StatusBadge status={c.status} />
+                              <span className="inline-flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+                                <StatusBadge status={c.status} />
+                                {c.trialMode && <TrialBadge />}
+                              </span>
                             </Td>
                             <Td className="pr-4 sm:pr-5">
                               <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                                 <CobrarAction label={`Cobrar a ${c.name}`} onClick={() => setPayClient(c)} />
-                                <IconAction label={`Abrir ${c.name}`} onClick={() => openDetail(c)}>
-                                  <LuArrowUpRight size={14} />
-                                </IconAction>
-                                <IconAction
-                                  label={c.status === "ACTIVE" ? `Suspender ${c.name}` : `Reactivar ${c.name}`}
-                                  tone={c.status === "ACTIVE" ? "danger" : "success"}
-                                  disabled={statusBusy === c.id}
-                                  onClick={() => toggleStatus(c)}
-                                >
-                                  {c.status === "ACTIVE" ? <LuBan size={14} /> : <LuCircleCheck size={14} />}
-                                </IconAction>
+                                <ITDropdownMenu
+                                  triggerLabel={`Más acciones de ${c.name}`}
+                                  items={[
+                                    { id: "open", label: "Abrir", onClick: () => openDetail(c) },
+                                    {
+                                      id: "status",
+                                      label: c.status === "ACTIVE" ? "Suspender" : "Reactivar",
+                                      danger: c.status === "ACTIVE",
+                                      divider: true,
+                                      disabled: statusBusy === c.id,
+                                      onClick: () => toggleStatus(c),
+                                    },
+                                  ]}
+                                />
                               </div>
                             </Td>
                           </tr>
@@ -432,7 +396,10 @@ export default function Clients() {
                               </p>
                             </div>
                           </div>
-                          <StatusBadge status={c.status} />
+                          <span className="inline-flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+                                <StatusBadge status={c.status} />
+                                {c.trialMode && <TrialBadge />}
+                              </span>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
@@ -488,6 +455,7 @@ export default function Clients() {
           <ITSelect
             name="productId"
             label="Producto"
+            placeholder="Elige un producto"
             required
             value={form.productId}
             options={activeProducts.map((p) => ({ value: p.id, label: p.name }))}
@@ -518,7 +486,7 @@ export default function Clients() {
           </div>
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Al dar de alta te llevamos al detalle para cargar su primer cobro o generar su QR.
+              Después sigue su ficha, con cobros y licencias.
             </p>
             <div className="flex justify-end gap-2">
               <ITButton type="button" variant="outlined" color="gray" onClick={closeCreate}>

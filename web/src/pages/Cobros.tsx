@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { ITButton, ITConfirmDialog, ITInput, ITSegmentedControl } from "@axzydev/axzy_ui_system";
-import {
-  LuAlarmClock,
-  LuBanknote,
-  LuCalendarClock,
-  LuCircleCheck,
-  LuClock,
-  LuCreditCard,
-  LuReceipt,
-  LuRefreshCw,
-  LuSearch,
-  LuX,
-} from "react-icons/lu";
+import { LuBanknote, LuCreditCard, LuReceipt, LuRefreshCw, LuSearch, LuX } from "react-icons/lu";
 import {
   dateText,
   listPayments,
@@ -22,7 +11,6 @@ import {
   runBilling,
   today,
   updatePayment,
-  type PaymentKind,
   type PaymentRow,
   type PaymentStatus,
 } from "../api";
@@ -31,7 +19,6 @@ import { useNotify } from "../toast";
 import { Card, Empty, Initials, Page, StatCard, TableWrap, Td, Th } from "../ui";
 
 type StatusTab = "" | PaymentStatus;
-type KindTab = "" | PaymentKind;
 type PillTone = "success" | "primary" | "danger" | "default";
 
 const PILL_CLASSES: Record<PillTone, string> = {
@@ -84,7 +71,6 @@ export default function Cobros() {
   const [rows, setRows] = useState<PaymentRow[] | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<StatusTab>("");
-  const [kind, setKind] = useState<KindTab>("");
   const [search, setSearch] = useState("");
   const [running, setRunning] = useState(false);
   const [confirmRun, setConfirmRun] = useState(false);
@@ -102,13 +88,12 @@ export default function Cobros() {
     const text = search.trim().toLowerCase();
     return (rows ?? []).filter((p) => {
       if (status && p.status !== status) return false;
-      if (kind && p.kind !== kind) return false;
       if (!text) return true;
       return [p.clientName, p.productName, p.planName, p.concept, p.period]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(text));
     });
-  }, [rows, status, kind, search]);
+  }, [rows, status, search]);
 
   const summary = useMemo(() => {
     const all = rows ?? [];
@@ -130,24 +115,10 @@ export default function Cobros() {
     };
   }, [rows]);
 
-  /** Totales de lo que se está viendo, no de todo el histórico. */
-  const filteredSummary = useMemo(() => {
-    const pending = filtered.filter((p) => p.status === "PENDING");
-    const overdue = pending.filter((p) => p.dueDate < today());
-    const sum = (list: PaymentRow[]) => list.reduce((total, p) => total + Number(p.amount), 0);
-    return {
-      pendingAmount: sum(pending),
-      pendingCount: pending.length,
-      overdueAmount: sum(overdue),
-      overdueCount: overdue.length,
-    };
-  }, [filtered]);
-
-  const filtersActive = Boolean(search.trim()) || status !== "" || kind !== "";
+  const filtersActive = Boolean(search.trim()) || status !== "";
 
   const clearFilters = () => {
     setStatus("");
-    setKind("");
     setSearch("");
   };
 
@@ -192,9 +163,9 @@ export default function Cobros() {
   const late = (p: PaymentRow) => p.status === "PENDING" && p.dueDate < today();
 
   const dueCell = (p: PaymentRow) => (
-    <span className={late(p) ? "font-semibold text-rose-700 dark:text-rose-400" : "text-slate-700 dark:text-slate-200"}>
+    <span className={late(p) ? "font-semibold text-rose-700 dark:text-rose-400" : "whitespace-nowrap text-slate-700 dark:text-slate-200"}>
       {dateText(p.dueDate)}
-      {late(p) && <span className="mt-0.5 block text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">Vencido</span>}
+      
     </span>
   );
 
@@ -254,9 +225,7 @@ export default function Cobros() {
 
   return (
     <Page
-      eyebrow="Cobranza"
       title="Cobros"
-      description="Todos los cobros de todos los clientes en una sola tabla: concilia efectivo o transferencia, cancela y revisa lo vencido sin salir de la fila."
       actions={
         <ITButton
           icon={running ? <LuRefreshCw size={14} className="animate-spin" /> : <LuReceipt size={14} />}
@@ -282,65 +251,39 @@ export default function Cobros() {
             }
           />
         ) : (
-          <div className="flex flex-col gap-4 lg:gap-5">
-            <div className="axc-stagger grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="flex flex-col gap-4 ">
+            <div className="axc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard
                 label="Pendiente"
                 value={<CountUpMoney value={summary.pendingAmount} />}
-                hint={`${count(summary.pendingCount, "cobro", "cobros")} por cobrar`}
-                icon={<LuClock size={16} />}
-                tone="amber"
+                hint={count(summary.pendingCount, "cobro", "cobros")}
+                
               />
               <StatCard
                 label="Vencido"
                 value={<CountUpMoney value={summary.overdueAmount} />}
-                hint={`${count(summary.overdueCount, "cobro", "cobros")} fuera de fecha`}
-                icon={<LuAlarmClock size={16} />}
-                tone="red"
+                hint={count(summary.overdueCount, "cobro", "cobros")}
+                alert={summary.overdueCount > 0}
+                
               />
               <StatCard
                 label="Cobrado"
                 value={<CountUpMoney value={summary.paidAmount} />}
-                hint={`${count(summary.paidCount, "pago", "pagos")} registrados`}
-                icon={<LuCircleCheck size={16} />}
-                tone="green"
+                hint={count(summary.paidCount, "pago", "pagos")}
+                
               />
               <StatCard
-                label="De este mes"
+                label="Vence este mes"
                 value={<CountUpMoney value={summary.monthAmount} />}
-                hint={`${count(summary.monthCount, "cobro", "cobros")} con vencimiento este mes`}
-                icon={<LuCalendarClock size={16} />}
-                tone="teal"
+                hint={count(summary.monthCount, "cobro", "cobros")}
+                
               />
             </div>
 
-            <Card
-              title="Cobros registrados"
-              subtitle={
-                filtered.length === (rows ?? []).length
-                  ? `${filtered.length} cobro${filtered.length === 1 ? "" : "s"}`
-                  : `${filtered.length} de ${rows.length} cobro${rows.length === 1 ? "" : "s"}`
-              }
-              actions={
-                filtersActive && (
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="text-xs font-medium text-slate-500 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  >
-                    Limpiar filtros
-                  </button>
-                )
-              }
-              bodyClassName="p-0"
-              className="axc-rise"
-            >
+            <Card bodyClassName="p-0">
               <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800 xl:flex-row xl:items-center xl:justify-between xl:px-5">
-                <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-                  <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-                    <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
-                      Estado
-                    </span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="min-w-0 overflow-x-auto whitespace-nowrap">
                     <ITSegmentedControl
                       size="sm"
                       options={[
@@ -353,21 +296,11 @@ export default function Cobros() {
                       onChange={(value) => setStatus(value as StatusTab)}
                     />
                   </div>
-                  <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-                    <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
-                      Tipo
-                    </span>
-                    <ITSegmentedControl
-                      size="sm"
-                      options={[
-                        { value: "", label: "Todos" },
-                        { value: "RECURRING", label: "Recurrentes" },
-                        { value: "ONE_TIME", label: "Únicos" },
-                      ]}
-                      value={kind}
-                      onChange={(value) => setKind(value as KindTab)}
-                    />
-                  </div>
+                  {filtersActive && (
+                    <button type="button" onClick={clearFilters} className="shrink-0 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+                      Limpiar
+                    </button>
+                  )}
                 </div>
                 <div className="w-full xl:w-80">
                   <ITInput
@@ -556,21 +489,6 @@ export default function Cobros() {
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800 sm:px-5">
-                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
-                      {filtered.length} de {rows.length} cobro{rows.length === 1 ? "" : "s"} en la vista
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11.5px] font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                        <LuClock size={12} />
-                        Pendiente {money(filteredSummary.pendingAmount)} · {filteredSummary.pendingCount}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11.5px] font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
-                        <LuAlarmClock size={12} />
-                        Vencido {money(filteredSummary.overdueAmount)} · {filteredSummary.overdueCount}
-                      </span>
-                    </div>
-                  </div>
                 </>
               )}
             </Card>

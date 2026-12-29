@@ -24,6 +24,10 @@ export interface Product {
   latestApp?: LatestApp | null;
   /** Palabras del giro (Taquero/Sushero…); lo que falte, la app lo toma de la taquería. */
   terms?: GiroTerms;
+  /** De restaurante: cocinas, meseras, menú digital e iconos. */
+  restaurant: boolean;
+  /** Su app reporta ventas: se puede cobrar comisión y ver métricas. */
+  sales: boolean;
   /** Partes del modelo que usa el giro. */
   features?: GiroFeatures;
   /** Set de iconos asignado (resumen). */
@@ -43,6 +47,8 @@ export interface GiroFeatures {
   mixes?: boolean;
   meatColors?: boolean;
   freeExtras?: boolean;
+  restaurant?: boolean;
+  sales?: boolean;
 }
 
 /** Set de iconos en la lista (`GET /icon-sets`). */
@@ -160,6 +166,8 @@ export interface ClientSummary {
   email: string | null;
   notes: string | null;
   status: Status;
+  /** Su sistema muestra la marca "Versión de prueba"; no bloquea nada. */
+  trialMode: boolean;
   plan: Plan | null;
   nextDueDate: string | null;
   overdue: boolean;
@@ -203,6 +211,43 @@ export interface PaymentRow {
   status: PaymentStatus;
   paidAt: string | null;
   method: string | null;
+}
+
+export type InvoiceStatus = "PENDING" | "PARTIAL" | "PAID" | "CANCELLED";
+
+export interface InvoicePayment {
+  id: string;
+  amount: string;
+  paidAt: string;
+  method: string;
+  reference: string | null;
+}
+
+/** Factura entregada a un cliente, con sus pagos (`/invoices`). No afecta su licencia. */
+export interface Invoice {
+  id: string;
+  clientId: string;
+  clientName: string;
+  productName: string;
+  folio: string;
+  concept: string;
+  total: string;
+  paid: string;
+  balance: string;
+  status: InvoiceStatus;
+  issuedAt: string;
+  dueDate: string | null;
+  notes: string | null;
+  payments: InvoicePayment[];
+}
+
+export interface InvoiceBody {
+  folio: string;
+  concept: string;
+  total: number;
+  issuedAt: string;
+  dueDate: string | null;
+  notes: string | null;
 }
 
 export interface BillingRunCharge {

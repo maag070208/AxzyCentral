@@ -113,7 +113,6 @@ export default function DigitalMenu() {
 
   return (
     <Page
-      eyebrow="Menú digital"
       title={client?.name ?? "Cliente"}
       description="La página que abre el comensal con el QR de la mesa. Sale del menú de la cocina: precios y agotados se actualizan solos en menos de un minuto."
       back={{ label: client?.name ?? "Cliente", onClick: () => navigate(`/clientes/${id}`) }}

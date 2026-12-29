@@ -1,31 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { ITBadget, ITButton, ITConfirmDialog, ITSegmentedControl } from "@axzydev/axzy_ui_system";
-import {
-  LuArrowRight,
-  LuArrowUpRight,
-  LuBanknote,
-  LuChartColumn,
-  LuClockAlert,
-  LuBoxes,
-  LuBug,
-  LuChevronRight,
-  LuCircleAlert,
-  LuCircleCheckBig,
-  LuPlus,
-  LuReceipt,
-  LuRefreshCw,
-  LuShieldAlert,
-  LuUserX,
-  LuUsers,
-  LuWallet,
-} from "react-icons/lu";
+import { LuArrowRight, LuArrowUpRight, LuBanknote, LuClockAlert, LuBug, LuChevronRight, LuCircleAlert, LuCircleCheckBig, LuPlus, LuReceipt, LuRefreshCw, LuShieldAlert, LuUserX } from "react-icons/lu";
 import { api, dateText, money, planPrice, runBilling, type ClientSummary, type Product } from "../api";
 import { BillingTypeBadge, CountUp, CountUpMoney, StatusBadge, errorOf } from "../shared";
 import QuickPayDialog from "../components/QuickPayDialog";
 import { BarChart, Delta } from "../components/SalesCharts";
 import { change, periodRange, pesos, salesOverview, shortDate, type SalesOverview } from "../sales";
-import { Card, Empty, IconAction, Initials, Page, SectionTitle, StatCard, TableWrap, Td, Th } from "../ui";
+import { Card, Empty, IconAction, Initials, Page, StatCard, TableWrap, Td, Th } from "../ui";
 import { useNotify } from "../toast";
 
 type ClientFilter = "all" | "active" | "overdue";
@@ -57,7 +39,7 @@ function DueDateBlock({ iso }: { iso: string }) {
   const date = new Date(`${iso}T12:00:00`);
   return (
     <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 leading-none dark:border-slate-700 dark:bg-slate-800/70">
-      <span className="text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
+      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
         {date.toLocaleDateString("es-MX", { month: "short" })}
       </span>
       <span className="mt-1 text-[13px] font-bold text-slate-900 dark:text-white">{date.getDate()}</span>
@@ -244,9 +226,7 @@ export default function Home() {
 
   return (
     <Page
-      eyebrow="Consola"
       title="Inicio"
-      description="Cómo van tus clientes, tus cobros y tus licencias."
       loading={clients === null && !error}
       error={error || null}
       onRetry={load}
@@ -277,49 +257,46 @@ export default function Home() {
           }
         />
       ) : (
-        <div className="flex flex-col gap-4 lg:gap-5">
+        <div className="flex flex-col gap-4 ">
           {/* KPIs de la operación */}
-          <div className="axc-stagger grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="axc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               label="Clientes activos"
               value={<CountUp value={stats.active.length} />}
               hint={`de ${stats.rows.length} en total`}
-              icon={<LuUsers size={16} />}
-              tone="green"
+              
               onClick={() => navigate("/clientes")}
             />
             <StatCard
               label="Suspendidos"
               value={<CountUp value={stats.suspended.length} />}
-              hint={stats.suspended.length === 0 ? "ninguna app bloqueada" : "apps bloqueadas"}
-              icon={<LuUserX size={16} />}
-              tone="red"
+              
+              
               onClick={() => navigate("/clientes")}
             />
             <StatCard
-              label="Con pago vencido"
+              label="Pago vencido"
+              alert={stats.overdue.length > 0}
               value={<CountUp value={stats.overdue.length} />}
-              hint={stats.overdue.length === 0 ? "todo al día" : "cobros por revisar"}
-              icon={<LuCircleAlert size={16} />}
-              tone="amber"
+              
+              
               onClick={() => navigate("/cobros")}
             />
             <StatCard
               label="Ingreso mensual"
               value={<CountUpMoney value={stats.mrr} />}
               hint={`${stats.recurringClients} ${stats.recurringClients === 1 ? "plan recurrente" : "planes recurrentes"}`}
-              icon={<LuWallet size={16} />}
-              tone="teal"
+              
               onClick={() => navigate("/planes")}
             />
           </div>
 
           {/* Tabla de clientes + panel de pendientes */}
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:gap-5">
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4">
             <Card
               title="Clientes"
-              subtitle={`${stats.active.length} activos · ${stats.overdue.length} con pago vencido`}
+              
               actions={<ITSegmentedControl options={FILTER_OPTIONS} value={filter} onChange={(value) => setFilter(value as ClientFilter)} size="sm" />}
               bodyClassName="p-0"
             >
@@ -451,7 +428,7 @@ export default function Home() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 sm:px-5 dark:border-slate-800">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {visibleClients.length} de {stats.rows.length} cliente(s)
+                  {visibleClients.length} de {stats.rows.length}
                 </p>
                 <button
                   type="button"
@@ -464,9 +441,10 @@ export default function Home() {
             </Card>
 
             {/* Ventas que reportan las apps de los clientes */}
+            {!!sales && sales.tickets > 0 && (
             <Card
               title="Ventas de tus clientes"
-              subtitle={sales ? `Últimos 30 días · ${shortDate(sales.from)} – ${shortDate(sales.to)}` : "Lo que reportan sus apps"}
+              subtitle={`Últimos 30 días · ${shortDate(sales.from)} – ${shortDate(sales.to)}`}
               actions={
                 <ITButton size="sm" variant="text" color="gray" onClick={() => navigate("/metricas")}>
                   <span className="inline-flex items-center gap-1">
@@ -475,20 +453,7 @@ export default function Home() {
                 </ITButton>
               }
             >
-              {!sales || sales.tickets === 0 ? (
-                <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-slate-200 px-3 py-4 dark:border-slate-700">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
-                    <LuChartColumn size={16} />
-                  </span>
-                  <div>
-                    <p className="text-[13.5px] font-semibold text-slate-900 dark:text-white">Aún no hay ventas reportadas</p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Las apps de cocina (1.1.0 o más nueva) mandan cada cuenta cerrada cuando tienen internet.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                              <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                   <div className="min-w-0">
                     <div className="mb-3 flex flex-wrap items-end gap-x-4 gap-y-1">
                       <p className="text-[28px] font-bold leading-none tracking-tight text-slate-900 dark:text-white">{pesos(sales.soldCents)}</p>
@@ -511,7 +476,7 @@ export default function Home() {
                     />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       Quién vende más
                     </p>
                     <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
@@ -539,8 +504,8 @@ export default function Home() {
                     </ul>
                   </div>
                 </div>
-              )}
             </Card>
+            )}
           </div>
 
             <div className="flex min-w-0 flex-col gap-4">
@@ -582,7 +547,7 @@ export default function Home() {
                             className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
                           >
                             <span className={`shrink-0 ${group.iconClassName}`}>{group.icon}</span>
-                            <span className="min-w-0 flex-1 truncate font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                            <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-500 dark:text-slate-400">
                               {group.label}
                             </span>
                             <ITBadget color={group.badge} label={String(group.clients.length)} size="sm" variant="outlined" />
@@ -628,9 +593,9 @@ export default function Home() {
                 subtitle={upcoming.length > 0 ? "Los cobros más cercanos de tu cartera" : undefined}
                 bodyClassName="p-0"
                 actions={
-                  <ITButton size="sm" variant="text" color="gray" onClick={() => navigate("/cobros")}>
+                  <ITButton size="sm" variant="text" color="gray" onClick={() => navigate("/calendario")}>
                     <span className="inline-flex items-center gap-1">
-                      Ver cobros <LuArrowRight size={13} />
+                      Ver calendario <LuArrowRight size={13} />
                     </span>
                   </ITButton>
                 }
@@ -676,65 +641,27 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Resumen por producto a todo lo ancho */}
-          <section aria-label="Resumen por producto" className="flex flex-col gap-3">
-            <SectionTitle
-              eyebrow="Portafolio"
-              title="Por producto"
-              description="Clientes activos y monto recurrente de cada producto."
-              action={
-                <ITButton size="sm" variant="text" color="gray" onClick={() => navigate("/productos")}>
-                  <span className="inline-flex items-center gap-1">
-                    Ver productos <LuArrowRight size={13} />
-                  </span>
-                </ITButton>
-              }
-            />
-            {productStats.length === 0 ? (
-              <Empty
-                title="Sin productos"
-                description="Da de alta un producto para poder venderlo."
-                action={<ITButton onClick={() => navigate("/productos")}>Ir a productos</ITButton>}
-              />
-            ) : (
-              <div className="axc-stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(250px,1fr))]">
-                {productStats.map(({ product, total, active, monthly }) => {
-                  const pct = total > 0 ? Math.round((active / total) * 100) : 0;
-                  return (
+          {productStats.length > 1 && (
+            <Card title="Por producto" bodyClassName="p-0">
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {productStats.map(({ product, total, active, monthly }) => (
+                  <li key={product.id}>
                     <button
-                      key={product.id}
                       type="button"
                       onClick={() => navigate(`/clientes?producto=${product.id}`)}
-                      className="group flex min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.03)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_12px_28px_-20px_rgba(16,24,40,0.4)] dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+                      className="flex w-full items-center gap-4 px-4 py-2.5 text-left text-[13.5px] transition-colors hover:bg-slate-50 sm:px-5 dark:hover:bg-slate-800/50"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
-                          <LuBoxes size={16} />
-                        </span>
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500">
-                          {product.key}
-                        </span>
-                      </div>
-                      <p className="mt-3 truncate text-[15px] font-semibold text-slate-900 dark:text-white">{product.name}</p>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        {active} de {total} clientes activos
-                      </p>
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div className="h-full rounded-full bg-sky-500 dark:bg-sky-400" style={{ width: `${pct}%` }} />
-                      </div>
-                      <div className="mt-3 flex items-end justify-between gap-2">
-                        <p className="text-[17px] font-bold leading-none tracking-tight text-slate-900 dark:text-white">
-                          {money(monthly)}
-                          <span className="ml-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">/mes</span>
-                        </p>
-                        {!product.active && <ITBadget color="gray" label="Inactivo" size="sm" variant="outlined" />}
-                      </div>
+                      <span className="min-w-0 flex-1 truncate font-medium text-slate-900 dark:text-white">{product.name}</span>
+                      <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                        {active} de {total} activos
+                      </span>
+                      <span className="w-28 shrink-0 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{money(monthly)}</span>
                     </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
         </div>
       )}
 

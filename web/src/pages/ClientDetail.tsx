@@ -6,6 +6,8 @@ import {
   ITConfirmDialog,
   ITDatePicker,
   ITDialog,
+  ITDropdownMenu,
+  ITSlideToggle,
   ITInput,
   ITSelect,
   ITSegmentedControl,
@@ -53,6 +55,7 @@ import {
   KindBadge,
   PaymentBadge,
   StatusBadge,
+  TrialBadge,
   errorOf,
   isoDate,
   paymentError,
@@ -163,12 +166,11 @@ export default function ClientDetail() {
 
   return (
     <Page
-      eyebrow="Cliente"
       title={
         client ? (
-          <span className="inline-flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 items-center gap-3">
             <Initials name={client.name} />
-            <span className="truncate">{client.name}</span>
+            <span className="min-w-0 break-words">{client.name}</span>
           </span>
         ) : (
           "Cliente"
@@ -183,35 +185,32 @@ export default function ClientDetail() {
         client && (
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={client.status} />
+            {client.trialMode && <TrialBadge />}
             <ITButton icon={<LuWallet size={15} />} onClick={() => setQuickOpen(true)}>
               Cobrar
-            </ITButton>
-            <ITButton
-              variant="outlined"
-              icon={<LuRefreshCw size={15} />}
-              onClick={() => void generateNext()}
-              disabled={generating || !client.plan}
-              title={!client.plan ? "Asigna un plan al cliente para generar cobros" : undefined}
-            >
-              {generating ? "Generando…" : "Generar cobro"}
-            </ITButton>
-            <ITButton variant="outlined" icon={<LuQrCode size={15} />} onClick={openNewQr}>
-              Generar QR
-            </ITButton>
-            <ITButton variant="outlined" icon={<LuUtensils size={15} />} onClick={() => navigate(`/clientes/${client.id}/menu`)}>
-              Menú
             </ITButton>
             <ITButton variant="outlined" icon={<LuPencil size={15} />} onClick={() => setEditOpen(true)}>
               Editar
             </ITButton>
-            <ITButton
-              color={suspended ? "primary" : "danger"}
-              variant={suspended ? "filled" : "outlined"}
-              icon={suspended ? <LuPlay size={15} /> : <LuPause size={15} />}
-              onClick={() => setConfirmStatus(true)}
-            >
-              {suspended ? "Reactivar" : "Suspender"}
-            </ITButton>
+            {client.product.restaurant && (
+              <ITButton variant="outlined" icon={<LuUtensils size={15} />} onClick={() => navigate(`/clientes/${client.id}/menu`)}>
+                Menú
+              </ITButton>
+            )}
+            <ITDropdownMenu
+              triggerLabel="Más acciones"
+              items={[
+                { id: "qr", label: "Nueva licencia", icon: <LuQrCode size={15} />, onClick: openNewQr },
+                {
+                  id: "status",
+                  label: suspended ? "Reactivar" : "Suspender",
+                  icon: suspended ? <LuPlay size={15} /> : <LuPause size={15} />,
+                  danger: !suspended,
+                  divider: true,
+                  onClick: () => setConfirmStatus(true),
+                },
+              ]}
+            />
           </div>
         )
       }
@@ -233,7 +232,8 @@ export default function ClientDetail() {
 
           <aside className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-6">
             <SummaryCard client={client} onEdit={() => setEditOpen(true)} onWhatsapp={() => void copyWhatsapp()} />
-            <DigitalMenuCard client={client} onOpen={() => navigate(`/clientes/${client.id}/menu-digital`)} />
+            <TrialCard client={client} run={run} />
+            {client.product.restaurant && <DigitalMenuCard client={client} onOpen={() => navigate(`/clientes/${client.id}/menu-digital`)} />}
           </aside>
         </div>
       )}
@@ -303,6 +303,38 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
   );
 }
 
+/** Productos cuya app ya sabe mostrar la marca de modo pruebas. */
+const TRIAL_READY = new Set(["PUERTO_NUEVO"]);
+
+/** Enciende la marca "Versión de prueba" en el sistema del cliente; no bloquea nada. */
+function TrialCard({ client, run }: { client: Detail; run: Run }) {
+  const [busy, setBusy] = useState(false);
+  const toggle = async (trialMode: boolean) => {
+    setBusy(true);
+    await run(
+      () => api<Detail>("PATCH", `/clients/${client.id}`, { trialMode }),
+      trialMode ? `Modo pruebas encendido para ${client.name}` : `Modo pruebas apagado para ${client.name}`
+    );
+    setBusy(false);
+  };
+  return (
+    <Card
+      title="Modo pruebas"
+      subtitle={client.trialMode ? "Encendido" : "Apagado"}
+      actions={<ITSlideToggle isOn={client.trialMode} onToggle={(on) => void toggle(on)} disabled={busy} activeColor="warning" ariaLabel="Modo pruebas" />}
+    >
+      <p className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
+        Muestra la marca “Versión de prueba” en todas las pantallas del cliente. No bloquea nada ni toca sus datos.
+      </p>
+      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+        {TRIAL_READY.has(client.product.key)
+          ? "El cambio se ve en su sistema en poco más de una hora, si ya tiene puesto su código de licencia."
+          : `La app de ${client.product.name} todavía no muestra la marca; el switch queda guardado para cuando se actualice.`}
+      </p>
+    </Card>
+  );
+}
+
 /** Estado del menú digital del cliente; se configura en su propia página. */
 function DigitalMenuCard({ client, onOpen }: { client: Detail; onOpen: () => void }) {
   const live = client.menu.enabled && !!client.menu.slug && client.status === "ACTIVE";
@@ -336,7 +368,6 @@ function SummaryCard({ client, onEdit, onWhatsapp }: { client: Detail; onEdit: (
   return (
     <Card
       title="Resumen"
-      subtitle="Estado, plan y cobro"
       actions={
         <div className="flex items-center gap-1">
           <IconAction label="Copiar enlace de WhatsApp" onClick={onWhatsapp} disabled={!client.phone}>
@@ -351,20 +382,17 @@ function SummaryCard({ client, onEdit, onWhatsapp }: { client: Detail; onEdit: (
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="axc-eyebrow text-slate-400 dark:text-slate-500">Saldo pendiente</p>
-          <p className="mt-1 text-[30px] font-bold leading-none tracking-tight text-slate-900 tabular-nums dark:text-white">
+          <p className="mt-1 text-2xl font-semibold leading-none tracking-tight text-slate-900 tabular-nums dark:text-white">
             <CountUpMoney value={pendingAmount} />
           </p>
         </div>
         <ITBadget color={tone} label={label} size="sm" />
       </div>
       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-        {pending.length > 0 ? `${pending.length} cobro(s) por cobrar` : "Sin cobros pendientes"}
+        {pending.length > 0 ? `${pending.length} ${pending.length === 1 ? "cobro" : "cobros"} por cobrar` : "Sin cobros pendientes"}
       </p>
 
       <dl className="mt-4 flex flex-col divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
-        <SummaryRow label="Estado">
-          <StatusBadge status={client.status} />
-        </SummaryRow>
         <SummaryRow label="Plan">
           {client.plan ? (
             <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
@@ -760,8 +788,8 @@ function DevicesCard({
       title="Licencias"
       subtitle={
         client.plan
-          ? `${client.devices.filter((d) => d.active).length}${client.plan.maxKitchens != null ? ` de ${client.plan.maxKitchens}` : ""} activas · el plan incluye ${planLimits(client.plan)}`
-          : "Cada tablet se activa una vez escaneando un QR."
+          ? `${client.devices.filter((d) => d.active).length}${client.plan.maxKitchens != null ? ` de ${client.plan.maxKitchens}` : ""} ${client.devices.filter((d) => d.active).length === 1 ? "activa" : "activas"}${client.product.restaurant ? ` · el plan incluye ${planLimits(client.plan)}` : ""}`
+          : "Cada equipo se activa una vez con su código."
       }
       actions={
         <ITButton size="sm" variant="outlined" icon={<LuQrCode size={14} />} onClick={onNewQr}>
@@ -772,7 +800,7 @@ function DevicesCard({
       {client.devices.length === 0 ? (
         <Empty
           title="Todavía no hay licencias"
-          description="Genera el primer QR y escanéalo desde la tablet de cocina."
+          description="Genera la primera y actívala en el equipo del cliente."
           action={
             <ITButton size="sm" icon={<LuQrCode size={14} />} onClick={onNewQr}>
               Generar primer QR

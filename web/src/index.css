@@ -48,13 +48,10 @@ body {
   color: #e2e8f0;
 }
 
-/* Metadatos en monoespaciada, como en las consolas de producto. */
+/* Etiqueta corta sobre un dato o un grupo de campos. */
 .axc-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 /* Scrollbars discretas (tablas anchas, sidebar, diálogos). */
@@ -178,3 +175,60 @@ body {
     print-color-adjust: exact;
   }
 }
+
+/* Calendario de pagos: ITCalendar con casillas altas y el monto del día (ver Calendar.tsx). */
+.axc-paycal {
+  --cal-paid: #047857;
+  --cal-due: #b45309;
+  --cal-overdue: #be123c;
+}
+.dark .axc-paycal {
+  --cal-paid: #34d399;
+  --cal-due: #fbbf24;
+  --cal-overdue: #fb7185;
+}
+/* El mes se cambia con los botones de la tarjeta, que sí avisan a la pantalla. */
+.axc-paycal > div > div:first-child {
+  display: none;
+}
+.axc-paycal .grid.gap-1 > button {
+  height: 68px;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-top: 8px;
+  outline: 1px solid rgb(148 163 184 / 0.22);
+  outline-offset: -1px;
+}
+.axc-paycal .grid.gap-1 > button:focus-visible {
+  outline: 2px solid var(--color-primary);
+}
+.axc-paycal .grid.gap-1 > button::after {
+  content: var(--mark, none);
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mark-color);
+  background: var(--it-calendar-bg, #fff);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+@media (max-width: 640px) {
+  .axc-paycal .grid.gap-1 > button {
+    height: 56px;
+  }
+  .axc-paycal .grid.gap-1 > button::after {
+    content: var(--mark-short, none);
+    font-size: 11px;
+    padding: 1px 2px;
+  }
+}
+
+/* ITBadget usa el tono 800 también en oscuro, donde no se lee: aquí sube a un tono claro. */
+.dark span[style*="color: var(--color-success-800)"] { color: #86efac !important; }
+.dark span[style*="color: var(--color-warning-800)"] { color: #fcd34d !important; }
+.dark span[style*="color: var(--color-danger-800)"] { color: #fda4af !important; }
+.dark span[style*="color: var(--color-info-800)"] { color: #7dd3fc !important; }
+.dark span[style*="color: var(--color-purple-800)"] { color: #d8b4fe !important; }

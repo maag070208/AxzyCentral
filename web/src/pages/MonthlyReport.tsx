@@ -125,7 +125,7 @@ export default function MonthlyReport() {
           <>
             <header className="flex items-end justify-between gap-4 border-b border-slate-200 pb-5">
               <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Reporte mensual de ventas</p>
+                <p className="text-xs font-medium text-slate-500">Reporte mensual de ventas</p>
                 <h1 className="mt-1 text-[26px] font-bold tracking-tight">{client.name}</h1>
                 <p className="mt-0.5 text-[14px] text-slate-600">
                   {range.label}

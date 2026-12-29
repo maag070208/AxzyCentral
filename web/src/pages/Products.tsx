@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { ITBadget, ITButton, ITCheckbox, ITDialog, ITInput, ITSelect, ITText } from "@axzydev/axzy_ui_system";
-import { LuBoxes, LuDownload, LuLayers, LuPencil, LuPlus, LuTags, LuUsers } from "react-icons/lu";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ITBadget, ITButton, ITCheckbox, ITDialog, ITDropdownMenu, ITInput, ITSelect, ITText } from "@axzydev/axzy_ui_system";
+import { LuPlus } from "react-icons/lu";
 import {
   api,
   getIconSet,
@@ -17,10 +17,31 @@ import {
   type Product,
 } from "../api";
 import { useNotify } from "../toast";
-import { CountUp, errorOf } from "../shared";
-import { Card, Empty, Page, StatCard } from "../ui";
+import { errorOf } from "../shared";
+import { Card, Empty, Initials, Page } from "../ui";
 
-const EMPTY = { key: "", name: "", description: "" };
+const EMPTY = { key: "", name: "", description: "", restaurant: false, sales: false };
+type Kind = { restaurant: boolean; sales: boolean };
+
+/** Qué es el producto: decide qué campos se piden en sus planes y clientes. */
+function KindFields({ value, onChange }: { value: Kind; onChange: (kind: Kind) => void }) {
+  return (
+    <div className="grid gap-2">
+      <ITCheckbox
+        name="restaurant"
+        label="Es para restaurantes (cocina, meseras, menú e iconos)"
+        checked={value.restaurant}
+        onChange={(restaurant: boolean) => onChange({ restaurant, sales: restaurant || value.sales })}
+      />
+      <ITCheckbox
+        name="sales"
+        label="Su app reporta ventas (métricas y cobro por comisión)"
+        checked={value.sales}
+        onChange={(sales: boolean) => onChange({ ...value, sales })}
+      />
+    </div>
+  );
+}
 /** Valores del selector de menú base que no son una plantilla. */
 const KEEP = "__keep";
 const NONE = "__none";
@@ -32,18 +53,14 @@ const TERM_FIELDS: { key: keyof GiroTerms; label: string; placeholder: string }[
   { key: "item", label: "La pieza", placeholder: "Taco" },
   { key: "kitchen", label: "Dónde se prepara", placeholder: "Cocina" },
 ];
-const FEATURE_FIELDS: { key: keyof GiroFeatures; label: string; hint: string }[] = [
+const FEATURE_FIELDS: { key: "mixes" | "meatColors" | "freeExtras"; label: string; hint: string }[] = [
   { key: "mixes", label: "Mixtos", hint: "Un producto con varias carnes (campechano)" },
   { key: "meatColors", label: "Color de carne", hint: "Barra de color por carne en el ticket" },
   { key: "freeExtras", label: "Extras sin costo", hint: "Cebollitas, chiles, salsas por persona" },
 ];
 
-const TONE = [
-  "bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300",
-  "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
-  "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
-  "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
-];
+const COUNT_LINK =
+  "hidden w-24 shrink-0 text-right text-[13.5px] tabular-nums text-slate-600 transition-colors hover:text-slate-900 hover:underline sm:block dark:text-slate-300 dark:hover:text-white";
 
 export default function Products() {
   const navigate = useNavigate();
@@ -59,7 +76,11 @@ export default function Products() {
   const [iconSets, setIconSets] = useState<IconSetSummary[]>([]);
   const [previews, setPreviews] = useState<Record<string, IconSetFull>>({});
   const [editingGiro, setEditingGiro] = useState<Product | null>(null);
-  const [giro, setGiro] = useState<{ terms: GiroTerms; features: GiroFeatures; iconSetId: string; template: string }>({
+  const [giro, setGiro] = useState<Kind & { name: string; description: string; terms: GiroTerms; features: GiroFeatures; iconSetId: string; template: string }>({
+    name: "",
+    description: "",
+    restaurant: false,
+    sales: false,
     terms: {},
     features: {},
     iconSetId: "",
@@ -86,7 +107,7 @@ export default function Products() {
   }, [products]);
 
   const openGiro = (p: Product) => {
-    setGiro({ terms: { ...(p.terms ?? {}) }, features: { ...(p.features ?? {}) }, iconSetId: p.iconSet?.id ?? "", template: KEEP });
+    setGiro({ name: p.name, description: p.description ?? "", restaurant: p.restaurant, sales: p.sales, terms: { ...(p.terms ?? {}) }, features: { ...(p.features ?? {}) }, iconSetId: p.iconSet?.id ?? "", template: KEEP });
     setEditingGiro(p);
     listIconSets().then(setIconSets).catch(() => undefined);
     listMenuTemplates().then(setTemplates).catch(() => undefined);
@@ -106,9 +127,18 @@ export default function Products() {
       const template =
         giro.template === KEEP ? undefined : giro.template === NONE ? null : (await getMenuTemplate(giro.template)).data;
       // Las tres partes explícitas: una que falta, la app la toma como en la taquería (encendida).
-      const features = Object.fromEntries(FEATURE_FIELDS.map((f) => [f.key, giro.features[f.key] ?? true]));
-      await api("PATCH", `/products/${editingGiro.id}`, { terms, features, iconSetId: giro.iconSetId || null, template });
-      notify(`${editingGiro.name} actualizado: las apps lo toman en su siguiente revisión`);
+      const features = {
+        ...Object.fromEntries(FEATURE_FIELDS.map((f) => [f.key, giro.features[f.key] ?? true])),
+        restaurant: giro.restaurant,
+        sales: giro.sales,
+      };
+      await api("PATCH", `/products/${editingGiro.id}`, {
+        name: giro.name.trim(),
+        description: giro.description.trim(),
+        features,
+        ...(giro.restaurant ? { terms, iconSetId: giro.iconSetId || null, template } : {}),
+      });
+      notify(`${giro.name.trim()} actualizado`);
       setEditingGiro(null);
       load();
     } catch (err) {
@@ -137,7 +167,8 @@ export default function Products() {
     e.preventDefault();
     setBusy(true);
     try {
-      await api("POST", "/products", form);
+      const { restaurant, sales, ...rest } = form;
+      await api("POST", "/products", { ...rest, features: { restaurant, sales } });
       notify(`${form.name} agregado`);
       setCreating(false);
       setForm(EMPTY);
@@ -186,44 +217,20 @@ export default function Products() {
     }
   };
 
-  const stats = useMemo(() => {
-    const all = products ?? [];
-    return {
-      total: all.length,
-      active: all.filter((p) => p.active).length,
-      clients: all.reduce((sum, p) => sum + (p.clients ?? 0), 0),
-      plans: all.reduce((sum, p) => sum + (p.plans ?? 0), 0),
-    };
-  }, [products]);
-
   return (
     <Page
-      eyebrow="Catálogo"
       title="Productos"
-      description="Lo que vendes y lo que agrupa a tus clientes y planes. La clave no cambia: las apps la usan para identificarse."
       actions={
-        <>
-          <ITButton variant="outlined" icon={<LuTags size={15} />} onClick={() => navigate("/planes")}>
-            Ver planes
-          </ITButton>
-          <ITButton icon={<LuPlus size={15} />} onClick={openCreate}>
-            Nuevo producto
-          </ITButton>
-        </>
+        <ITButton icon={<LuPlus size={15} />} onClick={openCreate}>
+          Nuevo producto
+        </ITButton>
       }
       loading={products === null && !error}
       error={error || null}
       onRetry={load}
     >
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Productos" value={<CountUp value={stats.total} />} hint="en catálogo" icon={<LuBoxes size={16} />} tone="teal" />
-        <StatCard label="Activos" value={<CountUp value={stats.active} />} hint="a la venta" icon={<LuLayers size={16} />} tone="green" />
-        <StatCard label="Clientes" value={<CountUp value={stats.clients} />} hint="en todos los productos" icon={<LuUsers size={16} />} tone="amber" />
-        <StatCard label="Planes" value={<CountUp value={stats.plans} />} hint="en todos los productos" icon={<LuTags size={16} />} tone="violet" />
-      </div>
-
       {products && products.length === 0 ? (
-        <Card bodyClassName="p-5">
+        <Card>
           <Empty
             title="Todavía no hay productos"
             description="Da de alta el primero para poder venderlo y crearle planes."
@@ -231,127 +238,53 @@ export default function Products() {
           />
         </Card>
       ) : (
-        <div className="axc-stagger grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {(products ?? []).map((p, i) => (
-            <Card key={p.id} bodyClassName="p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  {p.iconSet && (previews[p.iconSet.id]?.appIcon || previews[p.iconSet.id]?.icons[0]) ? (
-                    <img
-                      src={pngSrc((previews[p.iconSet.id].appIcon ?? previews[p.iconSet.id].icons[0].png)!)}
-                      alt=""
-                      className="h-11 w-11 shrink-0 rounded-xl"
-                    />
+        <Card bodyClassName="p-0">
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {(products ?? []).map((p) => {
+              const icon = p.iconSet && (previews[p.iconSet.id]?.appIcon ?? previews[p.iconSet.id]?.icons[0]?.png);
+              return (
+                <li key={p.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  {icon ? (
+                    <img src={pngSrc(icon)} alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-lg" />
                   ) : (
-                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${TONE[i % TONE.length]}`}>
-                      <LuBoxes size={21} />
-                    </span>
+                    <Initials name={p.name} />
                   )}
-                  <div className="min-w-0">
-                    <h2 className="truncate text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white">{p.name}</h2>
-                    <p className="font-mono text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">{p.key}</p>
-                  </div>
-                </div>
-                {p.active ? <ITBadget color="success" label="Activo" size="sm" /> : <ITBadget color="gray" label="Dado de baja" size="sm" />}
-              </div>
-
-              <p className="mt-3 line-clamp-2 min-h-[36px] text-[13.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                {p.description || "Sin descripción."}
-              </p>
-
-              <div className="mt-3 flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] text-slate-600 dark:text-slate-300">
-                    {[p.terms?.kitchenRole ?? "Taquero", p.terms?.waiterRole ?? "Mesero"].join(" · ")}
-                    {` · "${p.terms?.item ?? "Taco"}"`}
-                  </span>
-                  <ITButton size="sm" variant="text" icon={<LuPencil size={13} />} onClick={() => openGiro(p)}>
-                    Editar giro
-                  </ITButton>
-                </div>
-                {p.iconSet ? (
-                  <div className="flex items-center gap-1.5">
-                    {(previews[p.iconSet.id]?.icons ?? []).map((icon) => (
-                      <img key={icon.key} src={pngSrc(icon.png)} alt={icon.label} className="h-9 w-9" />
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => navigate("/iconos")}
-                      className="ml-auto text-[12px] font-medium text-[var(--color-axzy-deep)] hover:underline"
-                    >
-                      {p.iconSet.name} · {p.iconSet.icons}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openGiro(p)}
-                    className="rounded-lg border border-dashed border-slate-300 py-2 text-[12.5px] text-slate-500 hover:border-sky-300 dark:border-slate-600 dark:text-slate-400"
-                  >
-                    Sin set de iconos · asignar uno
-                  </button>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  {FEATURE_FIELDS.filter((f) => p.features?.[f.key] ?? true).map((f) => (
-                    <span key={f.key} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[11.5px] text-slate-600 dark:border-slate-700 dark:text-slate-300">
-                      {f.label}
+                  <button type="button" onClick={() => openGiro(p)} className="min-w-0 flex-1 text-left">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-[14.5px] font-semibold text-slate-900 dark:text-white">{p.name}</span>
+                      {!p.active && <ITBadget color="gray" label="Dado de baja" size="sm" />}
                     </span>
-                  ))}
-                  <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[11.5px] text-slate-600 dark:border-slate-700 dark:text-slate-300">
-                    {p.template ? `Menú base: ${p.template.products} productos` : "Sin menú base"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/clientes?producto=${p.id}`)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-left transition hover:border-sky-300 hover:bg-sky-50/50 dark:border-slate-700 dark:hover:border-sky-800 dark:hover:bg-sky-950/20"
-                >
-                  <span className="block text-xl font-bold tabular-nums text-slate-900 dark:text-white">{p.clients ?? 0}</span>
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">clientes</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/planes?producto=${p.id}`)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-left transition hover:border-sky-300 hover:bg-sky-50/50 dark:border-slate-700 dark:hover:border-sky-800 dark:hover:bg-sky-950/20"
-                >
-                  <span className="block text-xl font-bold tabular-nums text-slate-900 dark:text-white">{p.plans ?? 0}</span>
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">planes</span>
-                </button>
-              </div>
-
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/50">
-                <div className="min-w-0 text-[12.5px]">
-                  <span className="block font-medium text-slate-700 dark:text-slate-200">
-                    {p.latestApp ? `App publicada: v${p.latestApp.versionName} (${p.latestApp.versionCode})` : "Sin versión publicada"}
-                  </span>
-                  <span className="block truncate text-slate-500 dark:text-slate-400">
-                    {p.latestApp ? "Las apps con una versión menor avisan que hay que actualizar." : "Publica una para que las apps avisen."}
-                  </span>
-                </div>
-                <ITButton size="sm" variant="outlined" icon={<LuDownload size={13} />} onClick={() => openPublish(p)}>
-                  {p.latestApp ? "Cambiar" : "Publicar"}
-                </ITButton>
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                <div className="flex flex-wrap gap-1.5">
-                  <ITButton size="sm" variant="outlined" onClick={() => navigate(`/clientes?producto=${p.id}`)}>
-                    Ver clientes
-                  </ITButton>
-                  <ITButton size="sm" variant="text" color="gray" onClick={() => navigate(`/planes?producto=${p.id}`)}>
-                    Ver planes
-                  </ITButton>
-                </div>
-                <ITButton size="sm" variant="text" color={p.active ? "gray" : "primary"} onClick={() => void toggle(p)}>
-                  {p.active ? "Dar de baja" : "Reactivar"}
-                </ITButton>
-              </div>
-            </Card>
-          ))}
-        </div>
+                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+                      {[
+                        p.restaurant ? "Restaurante" : p.sales ? "Reporta ventas" : "Sistema",
+                        p.latestApp ? `app ${p.latestApp.versionName}` : null,
+                        p.description,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </button>
+                  <Link to={`/clientes?producto=${p.id}`} className={COUNT_LINK}>
+                    {p.clients ?? 0} {p.clients === 1 ? "cliente" : "clientes"}
+                  </Link>
+                  <Link to={`/planes?producto=${p.id}`} className={COUNT_LINK}>
+                    {p.plans ?? 0} {p.plans === 1 ? "plan" : "planes"}
+                  </Link>
+                  <ITDropdownMenu
+                    triggerLabel={`Acciones de ${p.name}`}
+                    items={[
+                      { id: "edit", label: "Editar", onClick: () => openGiro(p) },
+                      { id: "release", label: p.latestApp ? "Cambiar versión de la app" : "Publicar versión de la app", onClick: () => openPublish(p) },
+                      { id: "clients", label: "Ver clientes", onClick: () => navigate(`/clientes?producto=${p.id}`) },
+                      { id: "plans", label: "Ver planes", onClick: () => navigate(`/planes?producto=${p.id}`) },
+                      { id: "toggle", label: p.active ? "Dar de baja" : "Reactivar", danger: p.active, divider: true, onClick: () => void toggle(p) },
+                    ]}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
       )}
 
       <ITDialog isOpen={creating} onClose={() => setCreating(false)} title="Nuevo producto" className="w-[min(94vw,600px)]">
@@ -393,6 +326,9 @@ export default function Products() {
               className="w-full"
             />
           </div>
+          <div className="sm:col-span-2">
+            <KindFields value={form} onChange={(kind) => setForm({ ...form, ...kind })} />
+          </div>
           <div className="flex justify-end gap-2 sm:col-span-2">
             <ITButton type="button" variant="outlined" color="gray" onClick={() => setCreating(false)}>
               Cancelar
@@ -406,10 +342,17 @@ export default function Products() {
       <ITDialog
         isOpen={editingGiro !== null}
         onClose={() => setEditingGiro(null)}
-        title={`Giro de ${editingGiro?.name ?? "el producto"}`}
-        className="w-[min(94vw,620px)]"
+        title={`Editar ${editingGiro?.name ?? "producto"}`}
+        className="w-[min(94vw,600px)] max-h-[92dvh] overflow-y-auto"
       >
         <form onSubmit={saveGiro} className="grid gap-5" noValidate>
+          <div className="grid gap-3">
+            <ITInput name="name" label="Nombre" value={giro.name} onChange={(e) => setGiro({ ...giro, name: e.target.value })} required />
+            <ITInput name="description" label="Descripción (opcional)" value={giro.description} onChange={(e) => setGiro({ ...giro, description: e.target.value })} />
+            <KindFields value={giro} onChange={(kind) => setGiro({ ...giro, ...kind })} />
+          </div>
+          {giro.restaurant && (
+            <>
           <div>
             <ITText className="mb-1 block font-semibold">Palabras</ITText>
             <ITText muted className="mb-3 block text-xs">Lo que la app dice en pantalla. Vacío = como en la taquería.</ITText>
@@ -468,12 +411,14 @@ export default function Products() {
               Cada cliente nuevo de este giro arranca con una copia. Los clientes que ya existen no cambian.
             </ITText>
           </div>
+            </>
+          )}
           <div className="flex justify-end gap-2">
             <ITButton type="button" variant="outlined" color="gray" onClick={() => setEditingGiro(null)}>
               Cancelar
             </ITButton>
-            <ITButton type="submit" disabled={busy}>
-              {busy ? "Guardando…" : "Guardar giro"}
+            <ITButton type="submit" disabled={busy || giro.name.trim().length < 2}>
+              {busy ? "Guardando…" : "Guardar cambios"}
             </ITButton>
           </div>
         </form>

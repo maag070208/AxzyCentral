@@ -1,12 +1,26 @@
 import type { ReactNode } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import { ITAlert, ITButton, ITEmptyState, ITText } from "@axzydev/axzy_ui_system";
 
 /* ------------------------------------------------------------------ */
 /* Página                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Pantallas hermanas: comparten una entrada del menú y se cambian con pestañas. */
+export const SECTIONS = [
+  [
+    { path: "/cobros", label: "Cobros" },
+    { path: "/facturas", label: "Facturas" },
+    { path: "/calendario", label: "Calendario" },
+  ],
+  [
+    { path: "/productos", label: "Productos" },
+    { path: "/planes", label: "Planes" },
+    { path: "/iconos", label: "Iconos" },
+  ],
+];
+
 export function Page({
-  eyebrow,
   title,
   description,
   actions,
@@ -16,7 +30,6 @@ export function Page({
   onRetry,
   children,
 }: {
-  eyebrow?: string;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -26,15 +39,17 @@ export function Page({
   onRetry?: () => void;
   children?: ReactNode;
 }) {
+  const { pathname } = useLocation();
+  const tabs = SECTIONS.find((section) => section.some((tab) => tab.path === pathname));
   return (
-    <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-5 px-4 py-5 sm:px-6 lg:gap-6 lg:px-8 lg:py-7">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-4 px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           {back && (
             <button
               type="button"
               onClick={back.onClick}
-              className="mb-2 inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-slate-500 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              className="mb-1 inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             >
               <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden>
                 <path d="M9.5 3 5 7.5 9.5 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -42,17 +57,33 @@ export function Page({
               {back.label}
             </button>
           )}
-          {eyebrow && (
-            <p className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
-              {eyebrow}
-            </p>
+          {tabs ? (
+            <>
+              <h1 className="sr-only">{title}</h1>
+              <nav aria-label="Secciones" className="-mx-1 flex gap-1 overflow-x-auto p-1">
+                {tabs.map((tab) => (
+                  <NavLink
+                    key={tab.path}
+                    to={tab.path}
+                    className={({ isActive }) =>
+                      `rounded-lg px-3 py-1.5 text-[17px] font-semibold tracking-tight transition-colors ${
+                        isActive
+                          ? "bg-white text-slate-900 shadow-[0_0_0_1px_rgba(16,24,40,0.08)] dark:bg-slate-800 dark:text-white"
+                          : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                      }`
+                    }
+                  >
+                    {tab.label}
+                  </NavLink>
+                ))}
+              </nav>
+            </>
+          ) : (
+            <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-slate-900 dark:text-white">{title}</h1>
           )}
-          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-slate-900 sm:text-[30px] dark:text-white">{title}</h1>
-          {description && (
-            <p className="mt-1.5 max-w-3xl text-[13.5px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>
-          )}
+          {description && <p className="mt-1 max-w-3xl text-[13.5px] text-slate-500 dark:text-slate-400">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:pt-1">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
 
       {error ? (
@@ -83,9 +114,9 @@ function PageError({ message, onRetry }: { message: string; onRetry?: () => void
 function PageSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy="true" aria-label="Cargando">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-28 animate-pulse rounded-2xl border border-slate-200/70 bg-white dark:border-slate-800 dark:bg-slate-900" />
+          <div key={i} className="h-[68px] animate-pulse rounded-2xl border border-slate-200/70 bg-white dark:border-slate-800 dark:bg-slate-900" />
         ))}
       </div>
       <div className="h-80 animate-pulse rounded-2xl border border-slate-200/70 bg-white dark:border-slate-800 dark:bg-slate-900" />
@@ -147,7 +178,7 @@ export function SectionTitle({
     <div className={`flex flex-wrap items-end justify-between gap-x-4 gap-y-2 ${className}`}>
       <div className="min-w-0">
         {eyebrow && (
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">{eyebrow}</p>
+          <p className="text-xs font-medium text-slate-400 dark:text-slate-500">{eyebrow}</p>
         )}
         <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">{description}</p>}
@@ -161,50 +192,37 @@ export function SectionTitle({
 /* KPIs                                                                */
 /* ------------------------------------------------------------------ */
 
-type StatTone = "teal" | "green" | "amber" | "red" | "violet" | "navy";
-
-const STAT_TONES: Record<StatTone, { chip: string; value: string }> = {
-  teal: { chip: "bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300", value: "text-slate-900 dark:text-white" },
-  green: { chip: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300", value: "text-slate-900 dark:text-white" },
-  amber: { chip: "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300", value: "text-slate-900 dark:text-white" },
-  red: { chip: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300", value: "text-slate-900 dark:text-white" },
-  violet: { chip: "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300", value: "text-slate-900 dark:text-white" },
-  navy: { chip: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200", value: "text-slate-900 dark:text-white" },
-};
-
+/** Cifra compacta: una línea de alto para que la tabla quede a la vista. */
 export function StatCard({
   label,
   value,
   hint,
-  icon,
-  tone = "teal",
+  alert = false,
   onClick,
   active = false,
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
-  icon?: ReactNode;
-  tone?: StatTone;
+  /** Pinta la cifra en rojo: algo que hay que atender. */
+  alert?: boolean;
   onClick?: () => void;
   active?: boolean;
 }) {
-  const t = STAT_TONES[tone];
-  const className = `group flex min-w-0 flex-col rounded-2xl border bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.03)] transition sm:p-5 dark:bg-slate-900 ${
-    onClick ? "cursor-pointer hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_12px_28px_-20px_rgba(16,24,40,0.4)] dark:hover:border-slate-700" : ""
-  } ${active ? "border-sky-300 ring-1 ring-sky-200 dark:border-sky-800 dark:ring-sky-900" : "border-slate-200/80 dark:border-slate-800"}`;
+  const className = `flex min-w-0 flex-col rounded-xl border bg-white px-4 py-2.5 text-left transition-colors dark:bg-slate-900 ${
+    onClick ? "cursor-pointer hover:border-slate-300 dark:hover:border-slate-600" : ""
+  } ${active ? "border-axzy-deep ring-1 ring-axzy-deep dark:border-axzy-teal dark:ring-axzy-teal" : "border-slate-200/80 dark:border-slate-800"}`;
   const content = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{label}</span>
-        {icon && <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${t.chip}`}>{icon}</span>}
-      </div>
-      <p className={`mt-3 text-[30px] font-bold leading-none tracking-tight sm:text-[32px] ${t.value}`}>{value}</p>
-      {hint && <p className="mt-2 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      <span className="text-[13px] text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className={`text-xl font-semibold tabular-nums tracking-tight ${alert ? "text-rose-700 dark:text-rose-400" : "text-slate-900 dark:text-white"}`}>{value}</span>
+        {hint && <span className="text-xs text-slate-500 dark:text-slate-400">{hint}</span>}
+      </span>
     </>
   );
   return onClick ? (
-    <button type="button" onClick={onClick} className={className}>
+    <button type="button" onClick={onClick} aria-pressed={active} className={className}>
       {content}
     </button>
   ) : (
@@ -219,14 +237,14 @@ export function StatCard({
 export const Th = ({ children, className = "" }: { children?: ReactNode; className?: string }) => (
   <th
     scope="col"
-    className={`whitespace-nowrap px-3 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 ${className}`}
+    className={`whitespace-nowrap px-3 py-2.5 text-left text-[12.5px] font-medium text-slate-500 dark:text-slate-400 ${className}`}
   >
     {children}
   </th>
 );
 
 export const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => (
-  <td className={`px-3 py-3 text-[13.5px] align-middle text-slate-700 dark:text-slate-200 ${className}`}>{children}</td>
+  <td className={`px-3 py-2 text-[13.5px] align-middle text-slate-700 dark:text-slate-200 ${className}`}>{children}</td>
 );
 
 export function TableWrap({ children, className = "min-w-[760px]" }: { children: ReactNode; className?: string }) {

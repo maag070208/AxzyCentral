@@ -147,9 +147,7 @@ export default function Icons() {
 
   return (
     <Page
-      eyebrow="Catálogo"
       title="Iconos"
-      description="Cada giro usa un set de iconos. Se sube como zip del kit; las apps lo bajan solas cuando cambia la versión."
       actions={
         <ITButton icon={<LuPlus size={15} />} onClick={() => setCreating(true)}>
           Nuevo set

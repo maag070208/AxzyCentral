@@ -115,7 +115,7 @@ export default function QuickPayDialog({
             </div>
             <ITBadget
               color={balance > 0 ? "warning" : "success"}
-              label={balance > 0 ? `${pending.length} cobro(s) pendiente(s)` : "Al corriente"}
+              label={balance > 0 ? `${pending.length} ${pending.length === 1 ? "cobro pendiente" : "cobros pendientes"}` : "Al corriente"}
               size="sm"
             />
           </div>
@@ -140,7 +140,7 @@ export default function QuickPayDialog({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       {money(p.amount)}
-                      <span className="ml-2 text-[11px] font-normal uppercase tracking-wide text-slate-400">
+                      <span className="ml-2 text-[11px] font-normal text-slate-400">
                         {p.kind === "ONE_TIME" ? "Pago único" : p.period ?? "Recurrente"}
                       </span>
                     </p>

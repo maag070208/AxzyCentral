@@ -114,7 +114,6 @@ export default function ClientMenu() {
 
   return (
     <Page
-      eyebrow="Cliente · Menú"
       title={menu ? `Menú · ${menu.giro.name}` : "Menú"}
       back={{ label: "Cliente", onClick: () => navigate(`/clientes/${id}`) }}
       loading={!menu && !error}

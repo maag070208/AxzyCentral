@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ITLayout, useITTheme, type ITNavigationItem } from "@axzydev/axzy_ui_system";
-import { LuBoxes, LuChartColumn, LuImages, LuLayoutDashboard, LuReceipt, LuTags, LuUsers } from "react-icons/lu";
+import { LuBoxes, LuChartColumn, LuLayoutDashboard, LuReceipt, LuUsers } from "react-icons/lu";
 import { api, session, setUnauthorizedHandler, type Me } from "./api";
 import { AxzyLoader } from "./AxzyLogo";
 import { HeaderSearch, HeaderSearchButton } from "./components/HeaderSearch";
+import PaymentCalendar from "./pages/Calendar";
 import ClientDetail from "./pages/ClientDetail";
 import ClientMenu from "./pages/ClientMenu";
 import DigitalMenu from "./pages/DigitalMenu";
@@ -13,19 +14,19 @@ import Cobros from "./pages/Cobros";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import MonthlyReport from "./pages/MonthlyReport";
+import Invoices from "./pages/Invoices";
 import Metrics from "./pages/Metrics";
 import Plans from "./pages/Plans";
 import Products from "./pages/Products";
 import Icons from "./pages/Icons";
+import { SECTIONS } from "./ui";
 
 const NAV = [
   { id: "home", path: "/", label: "Inicio", icon: <LuLayoutDashboard size={18} /> },
   { id: "clients", path: "/clientes", label: "Clientes", icon: <LuUsers size={18} /> },
+  { id: "billing", path: "/cobros", label: "Cobros y facturas", icon: <LuReceipt size={18} /> },
   { id: "metrics", path: "/metricas", label: "Métricas", icon: <LuChartColumn size={18} /> },
-  { id: "payments", path: "/cobros", label: "Cobros", icon: <LuReceipt size={18} /> },
-  { id: "products", path: "/productos", label: "Productos", icon: <LuBoxes size={18} /> },
-  { id: "icons", path: "/iconos", label: "Iconos", icon: <LuImages size={18} /> },
-  { id: "plans", path: "/planes", label: "Planes", icon: <LuTags size={18} /> },
+  { id: "catalog", path: "/productos", label: "Productos y planes", icon: <LuBoxes size={18} /> },
 ];
 
 const BRAND = import.meta.env.BASE_URL;
@@ -79,7 +80,10 @@ export default function App() {
     id: item.id,
     label: item.label,
     icon: item.icon,
-    isActive: item.path === "/" ? pathname === "/" : pathname.startsWith(item.path),
+    isActive:
+      item.path === "/"
+        ? pathname === "/"
+        : (SECTIONS.find((tabs) => tabs[0].path === item.path) ?? [item]).some((tab) => pathname.startsWith(tab.path)),
     action: () => navigate(item.path),
   }));
 
@@ -115,6 +119,8 @@ export default function App() {
         <Route path="/clientes/:id/menu-digital" element={<DigitalMenu />} />
         <Route path="/metricas" element={<Metrics />} />
         <Route path="/cobros" element={<Cobros />} />
+        <Route path="/facturas" element={<Invoices />} />
+        <Route path="/calendario" element={<PaymentCalendar />} />
         <Route path="/productos" element={<Products />} />
         <Route path="/iconos" element={<Icons />} />
         <Route path="/planes" element={<Plans />} />

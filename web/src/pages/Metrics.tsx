@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ITButton, ITSegmentedControl } from "@axzydev/axzy_ui_system";
-import { LuChefHat, LuCircleX, LuFileText, LuLightbulb, LuReceipt, LuShoppingBag, LuUsers, LuWallet } from "react-icons/lu";
+import { LuChefHat, LuCircleX, LuFileText, LuLightbulb } from "react-icons/lu";
 import { api, type ClientSummary } from "../api";
 import { BarChart, Delta, ShareList, SplitBar } from "../components/SalesCharts";
 import {
@@ -41,13 +41,14 @@ export default function Metrics() {
     setError("");
     Promise.all([api<ClientSummary[]>("GET", "/clients"), salesOverview(range.from, range.to)])
       .then(([c, o]) => {
-        setClients(c);
+        // Solo los productos cuya app reporta ventas.
+        setClients(c.filter((x) => x.product.sales));
         setWithSales(o.clients.map((x) => x.clientId));
       })
       .catch((e) => setError(errorOf(e)));
   }, [range.from, range.to]);
 
-  const clientId = params.get("cliente") ?? withSales[0] ?? clients?.[0]?.id ?? null;
+  const clientId = params.get("cliente") ?? withSales.find((x) => clients?.some((c) => c.id === x)) ?? clients?.[0]?.id ?? null;
   const client = clients?.find((c) => c.id === clientId) ?? null;
 
   useEffect(() => {
@@ -85,9 +86,7 @@ export default function Metrics() {
 
   return (
     <Page
-      eyebrow="Ventas"
       title="Métricas"
-      description="Lo que venden tus clientes con su app, para ayudarles a decidir con números."
       loading={clients === null && !error}
       error={error || null}
       actions={
@@ -114,15 +113,15 @@ export default function Metrics() {
       }
     >
       {clients && clients.length === 0 ? (
-        <Empty title="Todavía no tienes clientes" description="Cuando un cliente active su app y cierre cuentas, aquí verás sus ventas." />
+        <Empty title="Ningún cliente reporta ventas" description="Aquí salen los clientes de productos cuya app manda sus ventas a la Central." />
       ) : !m ? null : m.tickets === 0 ? (
         <Empty
           title={`${client?.name ?? "Este cliente"} no tiene ventas en el periodo`}
-          description="La app de cocina reporta cada cuenta cerrada cuando tiene internet. Prueba otro periodo o revisa que la app esté en la versión 1.1.0 o más nueva."
+          description="Prueba otro periodo. La app manda sus ventas cuando tiene internet."
         />
       ) : (
-        <div className={`flex flex-col gap-4 transition-opacity lg:gap-5 ${loading ? "opacity-60" : ""}`}>
-          <div className="-mt-2 flex flex-wrap items-center justify-between gap-2">
+        <div className={`flex flex-col gap-4 transition-opacity  ${loading ? "opacity-60" : ""}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[13px] text-slate-500 dark:text-slate-400">
               {client?.name} · {shortDate(m.from)} – {shortDate(m.to)} · comparado con {shortDate(range.prevFrom)} – {shortDate(range.prevTo)}
             </p>
@@ -133,35 +132,30 @@ export default function Metrics() {
             )}
           </div>
 
-          <div className="axc-stagger grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="axc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               label="Vendido"
               value={pesos(m.soldCents)}
               hint={<Delta value={change(m.soldCents, previous?.soldCents ?? 0)} />}
-              icon={<LuWallet size={16} />}
-              tone="teal"
+              
             />
             <StatCard
               label="Cuentas"
               value={m.tickets.toLocaleString("es-MX")}
               hint={<Delta value={change(m.tickets, previous?.tickets ?? 0)} />}
-              icon={<LuReceipt size={16} />}
-              tone="navy"
+              
             />
             <StatCard
               label="Ticket promedio"
               value={pesos(m.averageTicketCents)}
               hint={<Delta value={change(m.averageTicketCents, previous?.averageTicketCents ?? 0)} />}
-              icon={<LuShoppingBag size={16} />}
-              tone="green"
+              
             />
-            <StatCard
-              label="Por comensal"
-              value={pesos(m.averagePerPersonCents)}
-              hint={`${m.averagePersons.toLocaleString("es-MX")} personas y ${m.averageItems.toLocaleString("es-MX")} piezas por cuenta`}
-              icon={<LuUsers size={16} />}
-              tone="violet"
-            />
+            {client?.product.restaurant ? (
+              <StatCard label="Por comensal" value={pesos(m.averagePerPersonCents)} hint={`${m.averagePersons.toLocaleString("es-MX")} por cuenta`} />
+            ) : (
+              <StatCard label="Piezas por cuenta" value={m.averageItems.toLocaleString("es-MX")} />
+            )}
           </div>
 
           {insights.length > 0 && (
@@ -185,7 +179,7 @@ export default function Metrics() {
             </Card>
           )}
 
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:gap-5">
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Card title="Ventas por día" subtitle={`Mejor día: ${(() => { const b = m.byDay.reduce((a, d) => (d.soldCents > a.soldCents ? d : a)); return `${shortDate(b.date)} con ${pesos(b.soldCents)}`; })()}`}>
               <BarChart
                 ariaLabel="Ventas por día"
@@ -213,6 +207,7 @@ export default function Metrics() {
               </Card>
               <Card bodyClassName="p-0">
                 <dl className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {client?.product.restaurant && (
                   <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
                       <LuChefHat size={16} />
@@ -223,6 +218,7 @@ export default function Metrics() {
                       <span className="block text-[11px] text-slate-500 dark:text-slate-400">9 de cada 10 en {minutes(m.prepSecondsP90)}</span>
                     </dd>
                   </div>
+                  )}
                   <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
                       <LuCircleX size={16} />
@@ -240,7 +236,7 @@ export default function Metrics() {
             </div>
           </div>
 
-          <div className="grid items-start gap-4 lg:grid-cols-2 xl:gap-5">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             <Card title="Hora pico" subtitle="Ventas según la hora en que se abrió la cuenta">
               <BarChart
                 ariaLabel="Ventas por hora"
@@ -272,7 +268,7 @@ export default function Metrics() {
             </Card>
           </div>
 
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:gap-5">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <Card title="Productos más vendidos" subtitle={`Top ${Math.min(10, m.products.length)} de ${m.products.length} por importe`}>
               <ShareList
                 format={pesos}

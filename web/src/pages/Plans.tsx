@@ -1,81 +1,30 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import {
-  ITAlert,
-  ITBadget,
-  ITButton,
-  ITDialog,
-  ITInput,
-  ITSegmentedControl,
-  ITSelect,
-  ITText,
-} from "@axzydev/axzy_ui_system";
-import { LuPencil, LuPlus, LuReceipt, LuRepeat, LuTag, LuUsers } from "react-icons/lu";
-import { api, money, planLimits, type BillingType, type Plan, type PlanBody, type PlanPatch, type Product } from "../api";
+import { ITBadget, ITButton, ITDialog, ITDropdownMenu, ITInput, ITSegmentedControl, ITSelect } from "@axzydev/axzy_ui_system";
+import { LuPlus } from "react-icons/lu";
+import { api, money, planLimits, type BillingType, type Plan, type PlanBody, type Product } from "../api";
 import { useNotify } from "../toast";
-import { BillingTypeBadge, CountUp, errorOf } from "../shared";
-import { Card, Empty, Page, StatCard, TableWrap, Td, Th } from "../ui";
+import { BillingTypeBadge, errorOf } from "../shared";
+import { Card, Empty, Page, TableWrap, Td, Th } from "../ui";
 
-const EMPTY = { productId: "", name: "", price: "", billingType: "RECURRING" as BillingType, maxKitchens: "1", maxWaiters: "2", percent: "", maxAmount: "" };
-
-const priceLabel = (t: BillingType) => (t === "RECURRING" ? "Precio mensual (MXN)" : t === "ONE_TIME" ? "Precio único (MXN)" : "Mínimo mensual (MXN)");
-const BILLING_OPTIONS = [
-  { value: "RECURRING", label: "Mensual" },
-  { value: "ONE_TIME", label: "Pago único" },
-  { value: "COMMISSION", label: "Comisión" },
-];
-
-/** Comisión: porcentaje obligatorio; el tope es opcional pero no menor que el mínimo. */
-const commissionInvalid = (f: { billingType: BillingType; price: string; percent: string; maxAmount: string }) =>
-  f.billingType === "COMMISSION" &&
-  (!(Number(f.percent) > 0 && Number(f.percent) <= 50) || (f.maxAmount.trim() !== "" && Number(f.maxAmount) < Number(f.price)));
-const commissionFields = (f: { billingType: BillingType; percent: string; maxAmount: string }) =>
-  f.billingType === "COMMISSION"
-    ? { commissionPercent: Number(f.percent), maxAmount: f.maxAmount.trim() === "" ? null : Number(f.maxAmount) }
-    : { commissionPercent: null, maxAmount: null };
-
-/** Porcentaje y tope de un plan por comisión. */
-function CommissionFields({ percent, maxAmount, onChange }: { percent: string; maxAmount: string; onChange: (p: string, m: string) => void }) {
-  return (
-    <>
-      <ITInput name="percent" type="number" label="Comisión (% de lo vendido)" value={percent} onChange={(e) => onChange(e.target.value, maxAmount)} placeholder="3" required />
-      <ITInput name="maxAmount" type="number" label="Tope mensual (MXN, vacío = sin tope)" value={maxAmount} onChange={(e) => onChange(percent, e.target.value)} placeholder="1500" />
-    </>
-  );
-}
+const PRICE_LABEL: Record<BillingType, string> = {
+  RECURRING: "Precio al mes (MXN)",
+  ONE_TIME: "Precio único (MXN)",
+  COMMISSION: "Mínimo al mes (MXN)",
+};
+const PRICE_SUFFIX: Record<BillingType, string> = { RECURRING: "/mes", ONE_TIME: "una vez", COMMISSION: "mín/mes" };
 
 /** Vacío = ilimitado. */
-const limitOf = (v: string) => (v.trim() === "" ? null : Math.max(1, Math.floor(Number(v))));
+const limitOf = (v: string) => (v.trim() === "" ? null : Math.floor(Number(v)));
 const limitInvalid = (v: string) => v.trim() !== "" && !(Number(v) >= 1);
+const text = (v: string | number | null | undefined) => (v == null ? "" : String(Number(v)));
 
-/** Cuántos teléfonos incluye el plan; vacío es ilimitado. */
-function LimitFields({ kitchens, waiters, onChange }: { kitchens: string; waiters: string; onChange: (k: string, w: string) => void }) {
-  return (
-    <>
-      <ITInput
-        name="maxKitchens"
-        type="number"
-        label="Teléfonos de cocina"
-        value={kitchens}
-        onChange={(e) => onChange(e.target.value, waiters)}
-        placeholder="Ilimitados"
-      />
-      <ITInput
-        name="maxWaiters"
-        type="number"
-        label="Meseras a la vez"
-        value={waiters}
-        onChange={(e) => onChange(kitchens, e.target.value)}
-        placeholder="Ilimitadas"
-      />
-      <div className="sm:col-span-2 -mt-2">
-        <ITText muted className="text-xs">
-          Déjalo vacío para ilimitado. La Central no deja dar de alta más cocinas; la cocina no acepta más meseras conectadas.
-        </ITText>
-      </div>
-    </>
-  );
-}
+/** Lo que incluye el plan; cocinas y meseras solo existen en los productos de restaurante. */
+const includes = (plan: Plan, product?: Product) => {
+  if (product?.restaurant) return planLimits(plan);
+  if (plan.maxKitchens == null) return "—";
+  return `${plan.maxKitchens} ${plan.maxKitchens === 1 ? "dispositivo" : "dispositivos"}`;
+};
 
 export default function Plans() {
   const notify = useNotify();
@@ -84,12 +33,7 @@ export default function Plans() {
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState(EMPTY);
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<Plan | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", price: "", billingType: "RECURRING" as BillingType, maxKitchens: "", maxWaiters: "", percent: "", maxAmount: "" });
-  const [editBusy, setEditBusy] = useState(false);
+  const [form, setForm] = useState<"new" | Plan | null>(null);
 
   const load = useCallback(() => {
     setError("");
@@ -102,327 +46,278 @@ export default function Plans() {
   }, []);
   useEffect(load, [load]);
 
-  const activeProducts = products.filter((p) => p.active);
-  const productPlans = plans?.filter((p) => p.productId === form.productId) ?? [];
-  const defaultProduct = activeProducts.find((p) => p.key === "TAQUERIA")?.id ?? activeProducts[0]?.id ?? "";
-
-  const openCreate = () => {
-    setForm({ ...EMPTY, productId: productFilter || defaultProduct });
-    setCreating(true);
-  };
-
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
+  const toggle = async (plan: Plan) => {
     try {
-      await fn();
-      notify(ok);
+      await api("PATCH", `/plans/${plan.id}`, { active: !plan.active });
+      notify(plan.active ? `${plan.name} dado de baja` : `${plan.name} reactivado`);
       load();
-      return true;
     } catch (e) {
       notify(errorOf(e), "error");
-      return false;
     }
   };
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    const body: PlanBody = {
-      productId: form.productId,
-      name: form.name.trim(),
-      billingType: form.billingType,
-      price: Number(form.price),
-      maxKitchens: limitOf(form.maxKitchens),
-      maxWaiters: limitOf(form.maxWaiters),
-      ...commissionFields(form),
-    };
-    if (await run(() => api("POST", "/plans", body), "Plan agregado")) {
-      setCreating(false);
-      setForm({ ...EMPTY, productId: form.productId });
-    }
-    setBusy(false);
-  };
-
-  const openEdit = (plan: Plan) => {
-    setEditing(plan);
-    setEditForm({
-      name: plan.name,
-      price: String(Number(plan.price)),
-      billingType: plan.billingType,
-      maxKitchens: plan.maxKitchens == null ? "" : String(plan.maxKitchens),
-      maxWaiters: plan.maxWaiters == null ? "" : String(plan.maxWaiters),
-      percent: plan.commissionPercent == null ? "" : String(plan.commissionPercent),
-      maxAmount: plan.maxAmount == null ? "" : String(Number(plan.maxAmount)),
-    });
-  };
-
-  const saveEdit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!editing) return;
-    setEditBusy(true);
-    const patch: PlanPatch = {
-      name: editForm.name.trim(),
-      price: Number(editForm.price),
-      billingType: editForm.billingType,
-      maxKitchens: limitOf(editForm.maxKitchens),
-      maxWaiters: limitOf(editForm.maxWaiters),
-      ...commissionFields(editForm),
-    };
-    const ok = await run(() => api("PATCH", `/plans/${editing.id}`, patch), "Plan actualizado");
-    setEditBusy(false);
-    if (ok) setEditing(null);
-  };
-
-  const stats = useMemo(() => {
-    const all = plans ?? [];
-    return {
-      total: all.length,
-      recurring: all.filter((p) => p.billingType === "RECURRING").length,
-      oneTime: all.filter((p) => p.billingType === "ONE_TIME").length,
-      clients: all.reduce((sum, p) => sum + (p.clients ?? 0), 0),
-    };
-  }, [plans]);
 
   const rows = useMemo(
     () =>
       (plans ?? [])
         .filter((p) => !productFilter || p.productId === productFilter)
-        .slice()
-        .sort((a, b) => (a.productName ?? "").localeCompare(b.productName ?? "") || Number(a.price) - Number(b.price)),
+        .sort((a, b) => (a.productName ?? "").localeCompare(b.productName ?? "", "es") || Number(a.price) - Number(b.price)),
     [plans, productFilter]
   );
-
-  const filteredProduct = products.find((p) => p.id === productFilter);
-  const createPriceLabel = priceLabel(form.billingType);
+  const productOf = (plan: Plan) => products.find((p) => p.id === plan.productId);
+  const activeProducts = products.filter((p) => p.active);
+  const menuOf = (p: Plan) => (
+    <ITDropdownMenu
+      triggerLabel={`Acciones de ${p.name}`}
+      items={[
+        { id: "edit", label: "Editar", onClick: () => setForm(p) },
+        { id: "toggle", label: p.active ? "Dar de baja" : "Reactivar", danger: p.active, onClick: () => void toggle(p) },
+      ]}
+    />
+  );
+  const price = (p: Plan) => (
+    <>
+      <span className="font-semibold tabular-nums text-slate-900 dark:text-white">{money(p.price)}</span>{" "}
+      <span className="text-xs text-slate-500 dark:text-slate-400">{PRICE_SUFFIX[p.billingType]}</span>
+      {p.billingType === "COMMISSION" && (
+        <span className="block text-xs text-slate-500 dark:text-slate-400">
+          {p.commissionPercent} % de ventas{p.maxAmount ? `, tope ${money(p.maxAmount)}` : ""}
+        </span>
+      )}
+    </>
+  );
 
   return (
     <Page
-      eyebrow="Catálogo"
       title="Planes"
-      description="Cada plan pertenece a un producto y define si se cobra cada mes o una sola vez. Los cobros ya registrados no cambian al editar el plan."
       actions={
-        <ITButton icon={<LuPlus size={15} />} onClick={openCreate} disabled={activeProducts.length === 0}>
-          Nuevo plan
-        </ITButton>
+        <>
+          {products.length > 1 && (
+            <div className="w-52">
+              <ITSelect
+                name="producto"
+                size="sm"
+                aria-label="Producto"
+                value={productFilter || "ALL"}
+                options={[{ value: "ALL", label: "Todos los productos" }, ...products.map((p) => ({ value: p.id, label: p.name }))]}
+                onChange={(e) => {
+                  if (e.target.value === "ALL") params.delete("producto");
+                  else params.set("producto", String(e.target.value));
+                  setParams(params, { replace: true });
+                }}
+              />
+            </div>
+          )}
+          <ITButton icon={<LuPlus size={15} />} onClick={() => setForm("new")} disabled={activeProducts.length === 0}>
+            Nuevo plan
+          </ITButton>
+        </>
       }
       loading={plans === null && !error}
       error={error || null}
       onRetry={load}
     >
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Planes en catálogo" value={<CountUp value={stats.total} />} hint="activos y dados de baja" icon={<LuTag size={16} />} tone="teal" />
-        <StatCard label="Recurrentes" value={<CountUp value={stats.recurring} />} hint="cobro mensual" icon={<LuRepeat size={16} />} tone="green" />
-        <StatCard label="Pago único" value={<CountUp value={stats.oneTime} />} hint="cargo inicial" icon={<LuReceipt size={16} />} tone="violet" />
-        <StatCard label="Clientes con plan" value={<CountUp value={stats.clients} />} hint="asignaciones" icon={<LuUsers size={16} />} tone="amber" />
-      </div>
-
-      <Card
-        title="Catálogo de planes"
-        subtitle={`${rows.length} plan(es) en ${products.length} producto(s)`}
-        bodyClassName="p-0"
-        actions={
-          <>
-            {filteredProduct && (
-              <ITButton
-                size="sm"
-                variant="text"
-                color="gray"
-                onClick={() => {
-                  params.delete("producto");
-                  setParams(params);
-                }}
-              >
-                Quitar filtro: {filteredProduct.name}
-              </ITButton>
-            )}
-            <ITButton size="sm" variant="outlined" icon={<LuPlus size={13} />} onClick={openCreate} disabled={activeProducts.length === 0}>
-              Nuevo plan
-            </ITButton>
-          </>
-        }
-      >
-        {plans && plans.length === 0 ? (
-          <div className="p-5">
-            <Empty
-              title="Todavía no hay planes"
-              description="Crea el primero y asígnalo a tus clientes desde su detalle."
-              action={<ITButton onClick={openCreate}>Crear plan</ITButton>}
-            />
-          </div>
+      <Card bodyClassName="p-0">
+        {rows.length === 0 ? (
+          <Empty title="No hay planes aquí" description="Crea uno y asígnalo a tus clientes desde su detalle." />
         ) : (
-          <TableWrap className="min-w-[900px]">
-            <thead className="border-b border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/40">
-              <tr>
-                <Th>Plan</Th>
-                <Th>Producto</Th>
-                <Th>Tipo de cobro</Th>
-                <Th className="text-right">Precio</Th>
-                <Th>Incluye</Th>
-                <Th className="text-right">Clientes</Th>
-                <Th>Estado</Th>
-                <Th className="text-right">Acciones</Th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <div className="hidden md:block">
+              <TableWrap className="min-w-[680px]">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-slate-800">
+                    <Th className="pl-5">Plan</Th>
+                    <Th>Cobro</Th>
+                    <Th className="text-right">Precio</Th>
+                    <Th>Incluye</Th>
+                    <Th className="text-right">Clientes</Th>
+                    <Th className="pr-4" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((p) => (
+                    <tr key={p.id} onClick={() => setForm(p)} className="cursor-pointer border-b border-slate-100 last:border-0 dark:border-slate-800">
+                      <Td className="pl-5">
+                        <span className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
+                          {p.name}
+                          {!p.active && <ITBadget color="gray" label="Dado de baja" size="sm" />}
+                        </span>
+                        <span className="block text-xs text-slate-500 dark:text-slate-400">{p.productName}</span>
+                      </Td>
+                      <Td>
+                        <BillingTypeBadge type={p.billingType} />
+                      </Td>
+                      <Td className="text-right">{price(p)}</Td>
+                      <Td>{includes(p, productOf(p))}</Td>
+                      <Td className="text-right tabular-nums">{p.clients ?? 0}</Td>
+                      <Td className="pr-4 text-right">
+                        <span onClick={(e) => e.stopPropagation()}>{menuOf(p)}</span>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </TableWrap>
+            </div>
+            <ul className="divide-y divide-slate-100 md:hidden dark:divide-slate-800">
               {rows.map((p) => (
-                <tr key={p.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
-                  <Td>
-                    <span className="font-semibold text-slate-900 dark:text-white">{p.name}</span>
-                  </Td>
-                  <Td className="text-slate-500 dark:text-slate-400">{p.productName ?? "—"}</Td>
-                  <Td>
-                    <BillingTypeBadge type={p.billingType} />
-                  </Td>
-                  <Td className="text-right">
-                    <span className="text-[15px] font-bold tabular-nums text-slate-900 dark:text-white">{money(p.price)}</span>
-                    <span className="ml-1 text-xs text-slate-400">
-                      {p.billingType === "RECURRING" ? "/mes" : p.billingType === "ONE_TIME" ? "único" : "mín/mes"}
+                <li key={p.id} className="flex items-center gap-2 px-4 py-3">
+                  <button type="button" onClick={() => setForm(p)} className="min-w-0 flex-1 text-left">
+                    <span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{p.name}</span>
+                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+                      {[p.productName, `${p.clients ?? 0} cliente${p.clients === 1 ? "" : "s"}`, p.active ? null : "dado de baja"].filter(Boolean).join(" · ")}
                     </span>
-                    {p.billingType === "COMMISSION" && (
-                      <span className="block text-xs text-slate-500 dark:text-slate-400">
-                        {p.commissionPercent} % de ventas{p.maxAmount ? ` · tope ${money(p.maxAmount)}` : ""}
-                      </span>
-                    )}
-                  </Td>
-                  <Td className="text-slate-600 dark:text-slate-300">{planLimits(p)}</Td>
-                  <Td className="text-right tabular-nums">{p.clients ?? 0}</Td>
-                  <Td>{p.active ? <ITBadget color="success" label="Activo" size="sm" /> : <ITBadget color="gray" label="Dado de baja" size="sm" />}</Td>
-                  <Td>
-                    <div className="flex items-center justify-end gap-1.5">
-                      <ITButton size="sm" variant="outlined" icon={<LuPencil size={13} />} onClick={() => openEdit(p)}>
-                        Editar
-                      </ITButton>
-                      <ITButton
-                        size="sm"
-                        variant="text"
-                        color={p.active ? "gray" : "primary"}
-                        onClick={() =>
-                          void run(
-                            () => api("PATCH", `/plans/${p.id}`, { active: !p.active }),
-                            p.active ? "Plan dado de baja" : "Plan reactivado"
-                          )
-                        }
-                      >
-                        {p.active ? "Dar de baja" : "Reactivar"}
-                      </ITButton>
-                    </div>
-                  </Td>
-                </tr>
+                  </button>
+                  <span className="text-right text-sm">{price(p)}</span>
+                  {menuOf(p)}
+                </li>
               ))}
-            </tbody>
-          </TableWrap>
+            </ul>
+          </>
         )}
       </Card>
 
-      {/* Alta de plan */}
-      <ITDialog isOpen={creating} onClose={() => setCreating(false)} title="Nuevo plan" className="w-[min(94vw,620px)]">
-        <form onSubmit={create} className="grid gap-4 sm:grid-cols-2" noValidate>
-          <ITSelect
-            name="productId"
-            label="Producto"
-            required
-            value={form.productId}
-            options={activeProducts.map((p) => ({ value: p.id, label: p.name }))}
-            onChange={(e) => setForm({ ...form, productId: e.target.value })}
-          />
-          <ITInput
-            name="name"
-            label="Nombre del plan"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder="Básico"
-            required
-            autoFocus
-          />
-          <div className="sm:col-span-2">
-            <p className="axc-eyebrow mb-2 text-slate-500 dark:text-slate-400">Tipo de cobro</p>
-            <ITSegmentedControl
-              options={BILLING_OPTIONS}
-              value={form.billingType}
-              onChange={(value) => setForm({ ...form, billingType: value as BillingType })}
-            />
-          </div>
-          <ITInput
-            name="price"
-            type="number"
-            label={createPriceLabel}
-            value={form.price}
-            onChange={(e) => setForm({ ...form, price: e.target.value })}
-            required
-          />
-          <div className="flex items-end">
-            <ITText muted className="text-xs">
-              {form.billingType === "RECURRING"
-                ? "La Central puede generar el siguiente cobro cada mes."
-                : form.billingType === "ONE_TIME"
-                  ? "Se cobra una sola vez: instalación o cargo inicial."
-                  : "Al cerrar el mes: el % de lo que reportó la app, nunca menos del mínimo ni más del tope."}
-            </ITText>
-          </div>
-          {form.billingType === "COMMISSION" && (
-            <CommissionFields percent={form.percent} maxAmount={form.maxAmount} onChange={(pc, m) => setForm({ ...form, percent: pc, maxAmount: m })} />
-          )}
-          <LimitFields kitchens={form.maxKitchens} waiters={form.maxWaiters} onChange={(k, w) => setForm({ ...form, maxKitchens: k, maxWaiters: w })} />
-          {productPlans.length > 0 && (
-            <div className="sm:col-span-2">
-              <ITAlert variant="info">
-                {productPlans.length} plan(es) ya existen para este producto: {productPlans.map((p) => p.name).join(", ")}.
-              </ITAlert>
-            </div>
-          )}
-          <div className="flex justify-end gap-2 sm:col-span-2">
-            <ITButton type="button" variant="outlined" color="gray" onClick={() => setCreating(false)}>
-              Cancelar
-            </ITButton>
-            <ITButton type="submit" disabled={busy || !form.productId || form.name.trim().length < 2 || form.price === "" || limitInvalid(form.maxKitchens) || limitInvalid(form.maxWaiters) || commissionInvalid(form)}>
-              {busy ? "Guardando…" : "Crear plan"}
-            </ITButton>
-          </div>
-        </form>
-      </ITDialog>
-
-      {/* Edición de plan */}
-      <ITDialog isOpen={editing !== null} onClose={() => setEditing(null)} title={`Editar ${editing?.name ?? "plan"}`} className="w-[min(94vw,560px)]">
-        <form onSubmit={saveEdit} className="flex flex-col gap-4" noValidate>
-          <ITInput name="editName" label="Nombre" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required />
-          <div>
-            <p className="axc-eyebrow mb-2 text-slate-500 dark:text-slate-400">Tipo de cobro</p>
-            <ITSegmentedControl
-              options={BILLING_OPTIONS}
-              value={editForm.billingType}
-              onChange={(value) => setEditForm({ ...editForm, billingType: value as BillingType })}
-            />
-          </div>
-          <ITInput
-            name="editPrice"
-            type="number"
-            label={priceLabel(editForm.billingType)}
-            value={editForm.price}
-            onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
-            required
-          />
-          {editForm.billingType === "COMMISSION" && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <CommissionFields percent={editForm.percent} maxAmount={editForm.maxAmount} onChange={(pc, m) => setEditForm({ ...editForm, percent: pc, maxAmount: m })} />
-            </div>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <LimitFields
-              kitchens={editForm.maxKitchens}
-              waiters={editForm.maxWaiters}
-              onChange={(k, w) => setEditForm({ ...editForm, maxKitchens: k, maxWaiters: w })}
-            />
-          </div>
-          <ITAlert variant="info">Cambiar precio o tipo de cobro no altera los cobros ya registrados. Bajar los límites no revoca teléfonos ya activos.</ITAlert>
-          <div className="flex justify-end gap-2">
-            <ITButton type="button" variant="outlined" color="gray" onClick={() => setEditing(null)}>
-              Cancelar
-            </ITButton>
-            <ITButton type="submit" disabled={editBusy || editForm.name.trim().length < 2 || editForm.price === "" || limitInvalid(editForm.maxKitchens) || limitInvalid(editForm.maxWaiters) || commissionInvalid(editForm)}>
-              {editBusy ? "Guardando…" : "Guardar cambios"}
-            </ITButton>
-          </div>
-        </form>
-      </ITDialog>
+      {form && (
+        <PlanDialog
+          plan={form === "new" ? null : form}
+          products={form === "new" ? activeProducts : products}
+          productId={productFilter}
+          onClose={() => setForm(null)}
+          onSaved={(name) => {
+            notify(form === "new" ? `${name} agregado` : `${name} actualizado`);
+            setForm(null);
+            load();
+          }}
+        />
+      )}
     </Page>
+  );
+}
+
+/** Alta y edición: pide solo lo que aplica al producto elegido. */
+function PlanDialog({
+  plan,
+  products,
+  productId,
+  onClose,
+  onSaved,
+}: {
+  plan: Plan | null;
+  products: Product[];
+  productId: string;
+  onClose: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const notify = useNotify();
+  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState({
+    productId: plan?.productId ?? (products.some((p) => p.id === productId) ? productId : products.length === 1 ? products[0].id : ""),
+    name: plan?.name ?? "",
+    billingType: plan?.billingType ?? ("RECURRING" as BillingType),
+    price: text(plan?.price),
+    percent: text(plan?.commissionPercent),
+    maxAmount: text(plan?.maxAmount),
+    maxKitchens: plan ? text(plan.maxKitchens) : "1",
+    maxWaiters: plan ? text(plan.maxWaiters) : "2",
+  });
+  const set = (key: keyof typeof f) => (e: { target: { value: unknown } }) => setF((prev) => ({ ...prev, [key]: String(e.target.value) }));
+
+  const product = products.find((p) => p.id === f.productId);
+  // Un plan que ya se cobra por comisión la conserva, aunque el producto ya no reporte ventas.
+  const canCommission = !!product?.sales || plan?.billingType === "COMMISSION";
+  const billingType = f.billingType === "COMMISSION" && !canCommission ? "RECURRING" : f.billingType;
+  const commission = billingType === "COMMISSION";
+  const restaurant = !!product?.restaurant;
+  // Fuera de restaurantes el límite solo se muestra si el plan ya lo trae.
+  const devices = !restaurant && plan?.maxKitchens != null;
+
+  const invalid =
+    !f.productId ||
+    f.name.trim().length < 2 ||
+    f.price === "" ||
+    !(Number(f.price) >= 0) ||
+    ((restaurant || devices) && limitInvalid(f.maxKitchens)) ||
+    (restaurant && limitInvalid(f.maxWaiters)) ||
+    (commission && (!(Number(f.percent) > 0 && Number(f.percent) <= 50) || (f.maxAmount !== "" && Number(f.maxAmount) < Number(f.price))));
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (invalid) return;
+    setBusy(true);
+    const body: Omit<PlanBody, "productId"> = {
+      name: f.name.trim(),
+      billingType,
+      price: Number(f.price),
+      commissionPercent: commission ? Number(f.percent) : null,
+      maxAmount: commission && f.maxAmount !== "" ? Number(f.maxAmount) : null,
+      // Lo que no se muestra no se manda: al editar se queda como estaba.
+      ...(restaurant || devices ? { maxKitchens: limitOf(f.maxKitchens) } : {}),
+      ...(restaurant ? { maxWaiters: limitOf(f.maxWaiters) } : {}),
+    };
+    try {
+      await (plan ? api("PATCH", `/plans/${plan.id}`, body) : api("POST", "/plans", { ...body, productId: f.productId }));
+      onSaved(body.name);
+    } catch (err) {
+      notify(errorOf(err), "error");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ITDialog isOpen onClose={onClose} title={plan ? `Editar ${plan.name}` : "Nuevo plan"} className="w-[min(94vw,520px)] max-h-[92dvh] overflow-y-auto">
+      <form onSubmit={save} className="grid grid-cols-1 gap-4 sm:grid-cols-2" noValidate>
+        {!plan && (
+          <div className="sm:col-span-2">
+            <ITSelect
+              name="productId"
+              label="Producto"
+              placeholder="Elige un producto"
+              required
+              value={f.productId}
+              options={products.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={set("productId")}
+            />
+          </div>
+        )}
+        <div className="sm:col-span-2">
+          <ITInput name="name" label="Nombre del plan" value={f.name} onChange={set("name")} placeholder="Básico" required />
+        </div>
+        <div className="sm:col-span-2">
+          <p className="axc-eyebrow mb-1.5 text-slate-600 dark:text-slate-300">¿Cómo se cobra?</p>
+          <ITSegmentedControl
+            options={[
+              { value: "RECURRING", label: "Cada mes" },
+              { value: "ONE_TIME", label: "Una vez" },
+              ...(canCommission ? [{ value: "COMMISSION", label: "Comisión" }] : []),
+            ]}
+            value={billingType}
+            onChange={(value) => setF({ ...f, billingType: value as BillingType })}
+          />
+        </div>
+        <ITInput name="price" type="number" label={PRICE_LABEL[billingType]} value={f.price} onChange={set("price")} required />
+        {commission && (
+          <>
+            <ITInput name="percent" type="number" label="Comisión (% de ventas)" value={f.percent} onChange={set("percent")} placeholder="3" required />
+            <ITInput name="maxAmount" type="number" label="Tope al mes (opcional)" value={f.maxAmount} onChange={set("maxAmount")} placeholder="Sin tope" />
+          </>
+        )}
+        {restaurant && (
+          <>
+            <ITInput name="maxKitchens" type="number" label="Teléfonos de cocina" value={f.maxKitchens} onChange={set("maxKitchens")} placeholder="Ilimitados" />
+            <ITInput name="maxWaiters" type="number" label="Meseras a la vez" value={f.maxWaiters} onChange={set("maxWaiters")} placeholder="Ilimitadas" />
+          </>
+        )}
+        {devices && <ITInput name="maxKitchens" type="number" label="Dispositivos" value={f.maxKitchens} onChange={set("maxKitchens")} placeholder="Ilimitados" />}
+        {plan && (
+          <p className="text-xs text-slate-500 sm:col-span-2 dark:text-slate-400">Los cobros ya registrados no cambian.</p>
+        )}
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <ITButton type="button" variant="outlined" color="gray" onClick={onClose}>
+            Cancelar
+          </ITButton>
+          <ITButton type="submit" disabled={busy || invalid}>
+            {busy ? "Guardando…" : plan ? "Guardar cambios" : "Crear plan"}
+          </ITButton>
+        </div>
+      </form>
+    </ITDialog>
   );
 }

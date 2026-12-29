@@ -10,6 +10,8 @@ export const isoDate = (d: Date) =>
 export const StatusBadge = ({ status }: { status: Status }) =>
   status === "ACTIVE" ? <ITBadget color="success" label="Activo" size="sm" /> : <ITBadget color="danger" label="Suspendido" size="sm" />;
 
+export const TrialBadge = () => <ITBadget color="warning" label="Modo pruebas" size="sm" />;
+
 /** Tipo de cobro de un plan: recurrente (mensual) o único. */
 export const BillingTypeBadge = ({ type }: { type: BillingType }) =>
   type === "ONE_TIME" ? (
