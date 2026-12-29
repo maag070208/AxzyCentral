@@ -14,6 +14,7 @@ test("licencia activa con cobro pendiente: mismo contrato de siempre", () => {
   const body = licenseBody(client, new Date("2026-12-01T00:00:00.000Z"), now);
   assert.deepEqual(body, {
     status: "ACTIVE",
+    trial: false,
     tenant: { name: "Tacos El Güero" },
     // terms/features, iconSet y catalog son agregados: la 1.2.x los ignora y lee lo demás igual.
     product: { key: "TAQUERIA", name: "Taquería", terms: {}, features: {} },

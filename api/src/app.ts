@@ -14,6 +14,7 @@ import { rolesRouter } from "./routes/roles";
 import { appRouter } from "./routes/app";
 import { productsRouter } from "./routes/products";
 import { billingRouter, paymentsRouter } from "./routes/payments";
+import { invoicesRouter } from "./routes/invoices";
 import { clientSalesRouter, salesOverviewRouter, salesRouter } from "./routes/sales";
 import { BACKUP_LIMIT, backupRouter } from "./routes/backup";
 import { appErrorsRouter, clientAppErrorsRouter, recentAppErrorsRouter } from "./routes/app-errors";
@@ -78,6 +79,7 @@ export const createApp = ({ menuHost = menuHostOf(config.PUBLIC_MENU_URL) }: { m
   admin.use("/sales-overview", salesOverviewRouter);
   admin.use("/payments", paymentsRouter);
   admin.use("/billing", billingRouter);
+  admin.use("/invoices", invoicesRouter);
   api.use(admin);
   app.use("/api/v1", api);
   // Menú digital del comensal (público, HTML).

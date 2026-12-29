@@ -13,6 +13,7 @@ export type LicenseDevice = Device & {
 export interface LicenseClient {
   name: string;
   status: "ACTIVE" | "SUSPENDED";
+  trialMode?: boolean;
   plan: { name: string; maxKitchens?: number | null; maxWaiters?: number | null } | null;
   product: {
     key: string;
@@ -28,6 +29,8 @@ export interface LicenseClient {
 
 export interface LicenseBody {
   status: "ACTIVE" | "SUSPENDED";
+  /** Modo pruebas: la app muestra la marca "Versión de prueba" sin bloquear nada (las viejas lo ignoran). */
+  trial: boolean;
   tenant: { name: string };
   /** Desde la versión multi-negocio también trae las palabras y partes del giro (las apps viejas las ignoran). */
   product: { key: string; name: string; terms: Record<string, unknown>; features: Record<string, unknown> };
@@ -64,6 +67,7 @@ export const licenseBody = (
   extras: LicenseExtras = { iconSet: null, catalogVersion: null }
 ): LicenseBody => ({
   status: t.status,
+  trial: t.trialMode ?? false,
   tenant: { name: t.name },
   product: { key: t.product.key, name: t.product.name, terms: objectOr(t.product.terms), features: objectOr(t.product.features) },
   plan: t.plan ? { name: t.plan.name } : null,

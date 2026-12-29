@@ -31,6 +31,7 @@ const MenuInfo = z
   .strict();
 const ClientUpdate = ClientFields.partial().extend({
   status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
+  trialMode: z.boolean().optional(),
   /** Dirección del menú digital (`/m/don-luigi`); null la quita. */
   menuSlug: z
     .string()
@@ -127,6 +128,7 @@ const summary = (t: Full, today = dateOnly(new Date())) => {
     email: t.email,
     notes: t.notes,
     status: t.status,
+    trialMode: t.trialMode,
     plan: t.plan ? planView(t.plan) : null,
     nextDueDate: nextDue,
     overdue: nextDue !== null && nextDue < today,

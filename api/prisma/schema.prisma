@@ -135,11 +135,14 @@ model Client {
   email       String?
   notes       String?
   status      ClientStatus @default(ACTIVE)
+  /// Modo pruebas: su sistema muestra la marca "Versión de prueba". No bloquea nada.
+  trialMode   Boolean      @default(false)
   planId      String?
   plan        Plan?        @relation(fields: [planId], references: [id], onDelete: SetNull)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   payments    Payment[]
+  invoices    Invoice[]
   devices     Device[]
   users       ClientUser[]
   sales       Sale[]
@@ -194,6 +197,45 @@ model Payment {
   @@index([clientId, status, dueDate])
   @@index([clientId, kind])
   @@map("payments")
+}
+
+/// Factura que se le entrega al cliente. Es solo control de cobranza: a diferencia de `Payment`,
+/// NO interviene en la licencia, así que una factura vencida nunca bloquea la app.
+model Invoice {
+  id          String           @id @default(uuid())
+  clientId    String
+  /// Restrict: un cliente con facturas no se borra, para no perder el historial.
+  client      Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  folio       String           @unique
+  concept     String
+  /// Total con impuestos, en pesos.
+  total       Decimal          @db.Decimal(12, 2)
+  issuedAt    DateTime         @db.Date
+  dueDate     DateTime?        @db.Date
+  notes       String?
+  cancelledAt DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  payments    InvoicePayment[]
+
+  @@index([clientId, issuedAt])
+  @@map("invoices")
+}
+
+/// Abono a una factura; puede haber varios hasta cubrir el total.
+model InvoicePayment {
+  id        String   @id @default(uuid())
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount    Decimal  @db.Decimal(12, 2)
+  paidAt    DateTime @db.Date
+  method    String
+  /// Referencia o folio de la transferencia.
+  reference String?
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@map("invoice_payments")
 }
 
 /// Licencia de un dispositivo del cliente (p. ej. la tablet de cocina). El código en claro solo se muestra al crearlo; aquí vive su hash.

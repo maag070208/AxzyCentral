@@ -9,6 +9,7 @@ conectan preguntan aquí si la cuenta sigue activa.
 - **Planes**: por producto, en dos formas de cobro: **recurrente** (precio mensual) o **único** (cargo inicial que se cobra una sola vez).
 - **Clientes**: de un producto; activos o suspendidos, con contacto, plan, cobros y licencias.
 - **Cobros**: registro de pagos de todos los clientes en una sola pantalla, con filtros por estado y tipo.
+- **Facturas**: las que entregas a cada cliente y sus pagos (varios abonos por factura). Es solo control de cobranza: una factura vencida no toca la licencia.
 - **Licencias**: activación de las tablets de cocina **escaneando un QR** generado aquí.
 - **Diseño**: lenguaje bento del AXZY UI System (misma familia visual que PTNV), con la marca teal/navy de axzydev.
 
@@ -31,6 +32,7 @@ Pantallas de la consola: `Inicio`, `Clientes` (detalle con licencias y cobros), 
   - **Suspendido** → 200 con `status: SUSPENDED`: la app se bloquea y sigue bloqueada aunque pierda internet.
   - Código revocado o inexistente → 401: la app pide uno nuevo.
   - `validUntil` = hasta cuándo puede abrir **sin internet**: vencimiento del cobro pendiente más antiguo + 5 días; sin cobros pendientes, 35 días; siempre entre 3 y 45 días (`api/src/lib/license-window.ts`).
+- **Modo pruebas** (switch en el detalle del cliente): `/license` responde `trial: true` y la app muestra la marca “Versión de prueba” sin bloquear nada. Es independiente de Suspender. Hoy solo Puerto Nuevo pinta la marca; las demás apps ignoran el campo hasta que se actualicen.
 - Un pago vencido **no** suspende solo: tú decides con el botón Suspender.
 - `GET /api/v1/config` (público) devuelve la URL del API que viaja dentro del QR. Se toma de `PUBLIC_API_URL`; si no está, se deriva de la petición.
 
