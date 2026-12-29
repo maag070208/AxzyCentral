@@ -10,6 +10,7 @@ const ProductInput = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(300).nullish().transform((v) => v || null),
 });
+const ProductCreate = ProductInput.extend({ features: Features.optional() });
 /** Partes con que nace un giro nuevo; la taquería (de la migración) las tiene todas. */
 const NEW_GIRO_FEATURES = { mixes: false, meatColors: false, freeExtras: true };
 const blankToNull = (v: string | null | undefined) => (v ? v : null);
@@ -52,6 +53,16 @@ const countOf = (template: Prisma.JsonValue | null, field: "products" | "categor
   return Array.isArray(list) ? list.length : 0;
 };
 
+/**
+ * Qué tipo de producto es. Los de antes no lo tienen guardado: son de restaurante
+ * si ya usan iconos o menú base, y la barbería es el único otro que reporta ventas.
+ */
+const kindOf = (p: Product) => {
+  const f = (p.features ?? {}) as { restaurant?: boolean; sales?: boolean };
+  const restaurant = f.restaurant ?? (p.key !== "BARBER" && (p.key === "TAQUERIA" || p.iconSetId !== null || p.template !== null));
+  return { restaurant, sales: f.sales ?? (restaurant || p.key === "BARBER") };
+};
+
 export const productView = (p: ProductWithSet) => ({
   id: p.id,
   key: p.key,
@@ -60,6 +71,7 @@ export const productView = (p: ProductWithSet) => ({
   active: p.active,
   terms: p.terms,
   features: p.features,
+  ...kindOf(p),
   iconSet: p.iconSet ? { id: p.iconSet.id, name: p.iconSet.name, version: p.iconSet.version, icons: p.iconSet._count.icons } : null,
   template: p.template ? { categories: countOf(p.template, "categories"), products: countOf(p.template, "products") } : null,
   latestApp:
@@ -86,9 +98,9 @@ productsRouter.get(
 productsRouter.post(
   "/",
   asyncHandler(async (req, res) => {
-    const input = ProductInput.parse(req.body);
+    const input = ProductCreate.parse(req.body);
     // Lo que falte la app lo toma como de taquería; mixtos y color de carne son cosa de tacos.
-    const data = { ...input, features: NEW_GIRO_FEATURES };
+    const data = { ...input, features: { ...NEW_GIRO_FEATURES, ...input.features } };
     res.status(201).json(productView(await db.product.create({ data, include: { iconSet: iconSetInclude } })));
   })
 );

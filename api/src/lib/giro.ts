@@ -15,7 +15,15 @@ export const Terms = z
 
 /** Partes del modelo que usa el giro (la taquería las usa todas). */
 export const Features = z
-  .object({ mixes: z.boolean(), meatColors: z.boolean(), freeExtras: z.boolean() })
+  .object({
+    mixes: z.boolean(),
+    meatColors: z.boolean(),
+    freeExtras: z.boolean(),
+    /** Solo para la consola: el producto es de restaurante (cocinas, meseras, menú, iconos). */
+    restaurant: z.boolean(),
+    /** Solo para la consola: la app reporta ventas (comisión y métricas). */
+    sales: z.boolean(),
+  })
   .partial()
   .strict();
 

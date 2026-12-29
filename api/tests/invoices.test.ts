@@ -101,6 +101,18 @@ test("modo pruebas: se enciende por cliente, viaja en la licencia y no la suspen
   assert.equal((await call("GET", "/license", undefined, code)).body.trial, false);
 });
 
+test("productos: solo los de restaurante piden cocinas y meseras", async () => {
+  const products = (await call("GET", "/products")).body as any[];
+  const taqueria = products.find((p) => p.key === "TAQUERIA");
+  assert.deepEqual([taqueria.restaurant, taqueria.sales], [true, true]);
+  const key = `HOTEL_${Date.now()}`;
+  const hotel = (await call("POST", "/products", { key, name: "Hotel" })).body;
+  assert.deepEqual([hotel.restaurant, hotel.sales], [false, false]);
+  const shop = (await call("PATCH", `/products/${hotel.id}`, { features: { ...hotel.features, sales: true } })).body;
+  assert.deepEqual([shop.restaurant, shop.sales], [false, true]);
+  await db.product.delete({ where: { id: hotel.id } });
+});
+
 test("una factura vencida no cambia la licencia del cliente", async () => {
   const license = await call("GET", "/license", undefined, code);
   assert.equal(license.body.status, "ACTIVE");
