@@ -4,6 +4,7 @@ import { ITLayout, useITTheme, type ITNavigationItem } from "@axzydev/axzy_ui_sy
 import { LuBoxes, LuChartColumn, LuImages, LuLayoutDashboard, LuReceipt, LuTags, LuUsers } from "react-icons/lu";
 import { api, session, setUnauthorizedHandler, type Me } from "./api";
 import { AxzyLoader } from "./AxzyLogo";
+import HeaderSearch from "./components/HeaderSearch";
 import ClientDetail from "./pages/ClientDetail";
 import ClientMenu from "./pages/ClientMenu";
 import DigitalMenu from "./pages/DigitalMenu";
@@ -93,12 +94,17 @@ export default function App() {
         logo: <img src={`${BRAND}brand/${dark ? "icon-white" : "icon-color"}.svg`} alt="axzydev" className="h-8 w-8" />,
         logoText: "Central",
         centerContent: (
-          <div className="hidden items-center gap-2 md:flex">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
-              Axzy Central
-            </span>
-            <span aria-hidden className="h-1 w-1 rounded-full bg-slate-300 dark:bg-slate-600" />
-            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{sectionLabel}</span>
+          <div className="flex w-full items-center gap-4">
+            <div className="hidden items-center gap-2 lg:flex">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+                Axzy Central
+              </span>
+              <span aria-hidden className="h-1 w-1 rounded-full bg-slate-300 dark:bg-slate-600" />
+              <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{sectionLabel}</span>
+            </div>
+            <div className="hidden w-full max-w-sm md:block lg:ml-auto">
+              <HeaderSearch />
+            </div>
           </div>
         ),
         userMenu: {
